@@ -150,11 +150,18 @@
       return move(stack.pop(), false)
     move({ view, selected: null })
   }
-  function up(clearSelection = true) {
-    if (clearSelection && state.selected !== null) return move({ ...state, selected: null }, false)
+  function focusAncestor(view) {
+    // Jumping several levels up also drops the skipped children from Escape history.
+    if (view !== state.view) {
+      const previous = stack.findLastIndex((entry) => entry.view === view)
+      stack = previous < 0 || view < 0 || !views[view].detail ? [] : stack.slice(0, previous)
+    }
+    move({ view, selected: null }, false)
+  }
+  function up() {
+    if (state.selected !== null) return move({ ...state, selected: null }, false)
     if (stack.length) return move(stack.pop(), false)
-    if (state.view !== 0) move({ view: parents.get(state.view)?.i ?? 0, selected: null }, false)
-    else move({ view: 0, selected: null }, false)
+    move({ view: parents.get(state.view)?.i ?? 0, selected: null }, false)
   }
   const letters = (i) =>
     (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26))
@@ -249,15 +256,13 @@
     const head = el('div', 'top')
     const nav = el('nav')
     nav.setAttribute('aria-label', 'Diagram focus')
-    const back = button('Back', () => up(false))
-    back.classList.add('back')
-    back.setAttribute('aria-label', 'Back')
-    back.prepend(el('span', 'back-arrow', '←'))
-    const project = button(graph.name, () => go(roots.length > 1 ? -1 : 0))
+    const home = roots.length > 1 ? -1 : 0
+    const project = button(graph.name, () => focusAncestor(home))
+    project.dataset.ancestor = home
     project.classList.add('root-symbol')
     project.setAttribute('aria-label', 'Fit ' + graph.name)
     const trail = el('div', 'trail')
-    nav.append(back, project, trail)
+    nav.append(project, trail)
     head.append(nav)
     const tabs = el('div', 'perspectives')
     tabs.setAttribute('role', 'group')
@@ -271,13 +276,6 @@
     if (tabs.childElementCount > 1) head.append(tabs)
     let crumbs = []
     function update(animate) {
-      back.disabled = !stack.length && state.view === 0
-      if (back.disabled) back.removeAttribute('aria-description')
-      else
-        back.setAttribute(
-          'aria-description',
-          'Return to ' + name(stack.at(-1)?.view ?? parents.get(state.view)?.i ?? 0),
-        )
       const branch = lineage(state.view)
       for (const b of tabs.children)
         b.setAttribute('aria-pressed', String(branch[0] === index.get(b.dataset.view)))
@@ -309,7 +307,8 @@
       }
       for (const [n, id] of path.slice(shared).entries()) {
         const wrap = el('span', 'crumb')
-        const b = button(name(id), () => go(id))
+        const b = button(name(id), () => focusAncestor(id))
+        b.dataset.ancestor = id
         const divider = el('span', 'separator', '/')
         divider.setAttribute('aria-hidden', 'true')
         wrap.append(divider, b)

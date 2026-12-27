@@ -376,32 +376,6 @@
     font-variant-numeric: tabular-nums;
     padding-inline: 4px;
   }
-  & nav button.back {
-    gap: 6px;
-    padding: 5px 12px;
-    margin-right: 12px;
-    min-height: 32px;
-    font:
-      550 13px/1.2 -apple-system,
-      system-ui,
-      sans-serif;
-    border: 1px solid var(--edge);
-    background: var(--paper);
-    color: var(--ink);
-  }
-  & nav button.back:disabled {
-    opacity: 0.46;
-    cursor: default;
-  }
-  & nav button.back:enabled:is(:hover, :focus-visible) {
-    border-color: var(--accent-ink);
-    color: var(--accent-ink);
-    background: var(--accent-wash);
-  }
-  & .back-arrow {
-    font-size: 17px;
-    line-height: 1;
-  }
   & .layout > .name[data-open] {
     border-color: color-mix(in srgb, var(--accent-ink) 36%, var(--edge));
     background: var(--face);

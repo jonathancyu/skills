@@ -43,12 +43,19 @@ async function verify(file: string, shots?: string) {
     const allPanels = page.locator('.overview > [data-sheet]')
     if (
       (await allPanels.count()) !== variants.length ||
-      (await page.getByRole('button', { name: 'Back', exact: true }).count()) !== 1
+      (await page.locator('nav .root-symbol').count()) !== 1 ||
+      (await page.getByRole('button', { name: 'Back', exact: true }).count()) !== 0
     )
-      throw new Error('Expected one continuous board with a Back button.')
+      throw new Error('Expected one continuous board with breadcrumb navigation.')
     await allPanels.evaluateAll((els) =>
       els.forEach((el) => el.setAttribute('data-mounted', 'yes')),
     )
+    // Cross-links can land under a different owner. Escape follows the actual visit.
+    const returnTo = async (i: number) => {
+      const crumb = page.locator('nav button[data-ancestor="' + i + '"]')
+      if (await crumb.count()) await crumb.click()
+      else await page.keyboard.press('Escape')
+    }
     const buttons = page.locator('.layout.focused > [data-symbol]:visible')
     const state = async () =>
       buttons.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-symbol')).join('\n'))
@@ -199,7 +206,7 @@ async function verify(file: string, shots?: string) {
           await headings.nth(k).click()
           if ((await state()) !== expected(variants.findIndex((x) => x.name === target)))
             throw new Error('Failed heading ' + target)
-          await page.getByRole('button', { name: 'Back', exact: true }).click()
+          await returnTo(i)
           if ((await state()) !== expected(i)) throw new Error('Could not return from ' + target)
           jumps++
         }
@@ -215,8 +222,7 @@ async function verify(file: string, shots?: string) {
             if ((await buttons.nth(k).getAttribute('aria-pressed')) !== 'true')
               failures.push('Missing highlight for ' + n.id)
           }
-          if (n.open && jumps % 2 === 0)
-            await page.getByRole('button', { name: 'Back', exact: true }).click()
+          if (n.open && jumps % 2 === 0) await returnTo(i)
           else await page.keyboard.press('Escape')
           if (
             (await state()) !== expected(i) ||
@@ -240,7 +246,7 @@ async function verify(file: string, shots?: string) {
         leaves +
         ' highlights, ' +
         sequences +
-        ' sequences, Back and Escape passed.',
+        ' sequences, breadcrumbs and Escape passed.',
     )
   } finally {
     await browser.close()
