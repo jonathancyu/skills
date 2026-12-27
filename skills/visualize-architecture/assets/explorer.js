@@ -186,11 +186,30 @@
     return mark
   }
   function sequenceList(m) {
-    const footer = el('section', 'sequences')
+    const panel = el('aside', 'sequences')
+    panel.id = root.id + '-' + m.dataset.map + '-sequences'
+    panel.setAttribute('aria-label', 'Sequences')
+    const toggle = button('Sequences', () => show(panel.hidden))
+    toggle.classList.add('sequence-toggle')
+    toggle.setAttribute('aria-controls', panel.id)
+    const icon = svg('svg', {
+      viewBox: '0 0 18 18',
+      width: 17,
+      height: 17,
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.5,
+      'aria-hidden': 'true',
+    })
+    icon.append(
+      svg('rect', { x: 1.5, y: 2, width: 15, height: 14, rx: 2.5 }),
+      svg('path', { d: 'M11 2v14' }),
+    )
+    toggle.prepend(icon)
+    toggle.append(el('span', 'sequence-count', String(sequences.length)))
     const menu = el('div', 'sequence-menu')
     menu.setAttribute('role', 'group')
     menu.setAttribute('aria-label', 'Sequences')
-    menu.append(el('strong', 'sequence-label', 'Sequences'))
     const controls = sequences.map((s, j) => {
       const b = button(s.name, () => chooseSequence(j))
       b.dataset.sequence = s.name
@@ -199,22 +218,78 @@
     })
     const list = el('ol', 'steps')
     list.setAttribute('aria-live', 'polite')
-    footer.append(menu, list)
-    function update() {
-      for (const [j, b] of controls.entries())
-        b.setAttribute('aria-pressed', String(j === state.sequence))
+    const viewport = el('div', 'sequence-viewport')
+    const flow = el('div', 'sequence-flow')
+    const pager = el('div', 'sequence-pager')
+    const number = el('span')
+    number.setAttribute('aria-live', 'polite')
+    let current = 0
+    const previous = button('Previous', () => turn(current - 1))
+    const next = button('Next', () => turn(current + 1))
+    previous.setAttribute('aria-label', 'Previous page')
+    next.setAttribute('aria-label', 'Next page')
+    pager.append(previous, number, next)
+    viewport.append(flow)
+    flow.append(menu, list)
+    panel.append(viewport, pager)
+    // A column is one page. Let the browser measure wrapped text, including
+    // substeps, so the page boundary follows the actual fonts and available height.
+    function pageCount() {
+      return Math.max(1, Math.round(flow.scrollWidth / flow.clientWidth))
+    }
+    function turn(to) {
+      if (!flow.clientWidth) return
+      const count = pageCount()
+      current = Math.min(count - 1, Math.max(0, to))
+      previous.disabled = !current
+      next.disabled = current === count - 1
+      number.textContent = current + 1 + ' / ' + count
+      flow.style.transform = 'translateX(' + -100 * current + '%)'
+      if (flow.contains(menu)) {
+        const bounds = viewport.getBoundingClientRect()
+        for (const b of controls) {
+          const x = b.getBoundingClientRect().left
+          b.inert = x < bounds.left - 1 || x >= bounds.right - 1
+        }
+      }
+    }
+    function fit() {
+      if (!panel.clientHeight) return
+      pager.hidden = true
+      menu.classList.toggle(
+        'compact',
+        !list.hidden && (controls.length > 3 || panel.clientHeight < 480),
+      )
+      if (pageCount() > 1) pager.hidden = false
+      turn(current)
+    }
+    function show(open) {
+      panel.hidden = !open
+      toggle.setAttribute('aria-expanded', String(open))
+      if (open) fit()
+    }
+    show(state.sequence !== null)
+    new ResizeObserver(fit).observe(panel)
+    function update(prev) {
       const active = sequences[state.sequence]
+      if (active && prev?.sequence !== state.sequence) show(true)
       const pairs = stepPairs()
       const view = active && !pairs.length ? index.get(active.focus) : state.view
       const steps = stepPairs(view)
-      const links = views[view].layout.Ports.links
-      const exit = menu.querySelector('.locate')
-      exit?.remove()
+      const links = views[view]?.layout.Ports.links ?? []
+      menu.querySelector('.locate')?.remove()
       if (active && !pairs.length) {
         const jump = button('Focus ' + name(view), () => go(view))
         jump.classList.add('locate')
         menu.append(jump)
       }
+      for (const [j, b] of controls.entries()) {
+        b.inert = false
+        b.setAttribute('aria-pressed', String(j === state.sequence))
+      }
+      // Keep the active sequence in reach while paging through its steps.
+      if (active && flow.contains(menu)) panel.prepend(menu)
+      if (!active && !flow.contains(menu)) flow.prepend(menu)
       list.replaceChildren()
       list.hidden = !active
       list.setAttribute('aria-label', active ? active.name + ' · ' + name(view) : 'Sequence steps')
@@ -222,9 +297,11 @@
       for (const [a, b, id, under] of steps) {
         const edge = links.find((e) => e.from === a && e.to === b)
         const item = el('li', 'step')
+        const copy = el('div', 'step-copy')
         const heading = el('strong', 'step-name')
         heading.append(numberMark(id), el('span', 'step-title', edge.label))
-        item.append(heading, el('span', 'explanation', edge.description))
+        copy.append(heading, el('span', 'explanation', edge.description))
+        item.append(copy)
         item.dataset.step = id
         item.setAttribute('aria-label', id + '. ' + edge.label + '. ' + edge.description)
         const highlight = (on) => {
@@ -233,8 +310,8 @@
           )
           target?.classList.toggle('inspect', on)
         }
-        item.onpointerover = (event) => highlight(event.target.closest('.step') === item)
-        item.onpointerleave = () => highlight(false)
+        copy.onpointerenter = () => highlight(true)
+        copy.onpointerleave = () => highlight(false)
         if (under) {
           if (!children) {
             children = el('ol', 'substeps')
@@ -248,8 +325,10 @@
         }
       }
       m.classList.toggle('tracing', !!active)
+      current = 0
+      fit()
     }
-    return { footer, update }
+    return { panel, toggle, update }
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   function header() {
@@ -541,7 +620,12 @@
       const hit = svg('path', { class: 'wire-hit' })
       const badge = el('span', 'step-badge')
       badge.hidden = true
-      badge.setAttribute('aria-hidden', 'true')
+      if (e.description) {
+        badge.tabIndex = 0
+        badge.setAttribute('role', 'note')
+        badge.dataset.tooltip = e.description
+        badge.setAttribute('aria-description', e.description)
+      }
       panel.append(badge)
       const link = { ...e, line, hit, badge }
       if (e.label) hit.dataset.tooltip = e.label
@@ -604,6 +688,7 @@
         e.badge.classList.remove('inspect')
         if (used) {
           e.badge.dataset.order = numbers.join(',')
+          e.badge.setAttribute('aria-label', numbers.join(', ') + '. ' + e.label)
           e.badge.replaceChildren(numberMark(numbers.join(', ')), el('span', 'step-title', e.label))
         } else delete e.badge.dataset.order
       }
@@ -641,10 +726,13 @@
     for (const p of planes) stage.append(p.panel)
     const announcement = el('span', 'sr-only')
     announcement.setAttribute('aria-live', 'polite')
-    const traces = sequenceList(m)
+    const traces = sequences.length ? sequenceList(m) : null
     const navigation = header()
     m.replaceChildren(navigation.head, stage, announcement)
-    if (sequences.length) m.append(traces.footer)
+    if (traces) {
+      navigation.head.append(traces.toggle)
+      m.append(traces.panel)
+    }
     const boxes = new Map()
     let width = 0,
       height = 0,
@@ -823,7 +911,7 @@
     }
     function update(prev) {
       if (prev) stage.dataset.interactive = 'true'
-      if (prev?.view !== state.view || prev?.sequence !== state.sequence) traces.update()
+      if (prev?.view !== state.view || prev?.sequence !== state.sequence) traces?.update(prev)
       if (prev?.view !== state.view) {
         navigation.update(!!prev)
         announcement.textContent = name(state.view)

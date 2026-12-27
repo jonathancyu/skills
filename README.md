@@ -1,10 +1,10 @@
 # Visualize architecture
 
-Explore a codebase as one interactive diagram. Open a component to see what it owns. Pick a sequence below the diagram to follow an action across those same components.
+Explore a codebase as one interactive diagram. Open a component to see what it owns. Toggle **Sequences** in the upper right to follow an action across those same components.
 
 **[Try the live demo](https://jonathancyu.github.io/skills/examples/notebook/map.html)** · [Follow a published edit](https://jonathancyu.github.io/skills/examples/notebook/map.html#publish-an-edit) · [Download for offline use](https://github.com/jonathancyu/skills/raw/refs/heads/main/examples/notebook/map.html)
 
-The demo opens in your browser with no setup. Try **Publish an edit**, then open **Document service** to see how it checks the revision.
+The demo opens in your browser with no setup. Choose **Sequences** → **Publish an edit**, then open **Document service** to see how it checks the revision.
 
 ## Use it on your own project
 
@@ -38,7 +38,7 @@ sequence('Publish an edit',
 )
 ```
 
-The first path sets the initial focus. In this example the publish step is `2`, with individual subscribers `2a` and `2b`. The second path describes the same operation inside the document service. Each arrow gets a number and a short `label`. The list below repeats both and adds the `description`.
+The first path sets the initial focus. In this example the publish step is `2`, with individual subscribers `2a` and `2b`. The second path describes the same operation inside the document service. Each arrow gets a number and a short `label`. The side panel repeats both and adds the `description`. Collapse it to give the diagram the full window. Hover or focus a numbered arrow label to read the same explanation.
 
 The generator checks types and reads a restricted set of TypeScript declarations. It checks source anchors and graph references, uses ELK for layout, then writes a standalone HTML file with SVG connections. Rebuilding the same definition with the same inputs is repeatable. Choosing what matters and verifying that a source line supports an arrow still require judgment.
 

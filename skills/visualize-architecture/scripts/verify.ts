@@ -102,7 +102,11 @@ async function verify(file: string, shots?: string) {
             ...document.querySelectorAll<HTMLButtonElement>('.layout.focused > [data-symbol]'),
           ]
           const rects = nodes.map((n) => n.getBoundingClientRect())
-          if (document.documentElement.scrollWidth > innerWidth + 1) issues.push('page overflow')
+          if (
+            document.documentElement.scrollWidth > innerWidth + 1 ||
+            document.documentElement.scrollHeight > innerHeight + 1
+          )
+            issues.push('page overflow')
           for (const [k, b] of nodes.entries()) {
             if (
               !b.clientWidth ||

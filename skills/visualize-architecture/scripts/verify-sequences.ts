@@ -19,6 +19,13 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
   const menu = page.locator('.sequence-menu [data-sequence]')
   if ((await menu.count()) !== sequences.length)
     throw new Error('Sequence menu does not match the model')
+  const toggle = page.locator('.sequence-toggle')
+  if (!sequences.length) {
+    if (await toggle.count()) failures.push('Empty sequence panel')
+    return { count: 0, failures }
+  }
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  const sidebar = page.locator('.sequences')
   const visible = page.locator('.step-badge:visible,.steps .step:visible,.trace.in-path')
   if (await visible.count()) failures.push('Steps visible before selecting a sequence')
   const slug = (s: string) => encodeURIComponent(s.trim().replace(/\s+/g, '-').toLowerCase())
@@ -28,6 +35,42 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       )
     })
+  const next = sidebar.getByRole('button', { name: 'Next page' })
+  const previous = sidebar.getByRole('button', { name: 'Previous page' })
+  async function checkPages(title: string, expected: number) {
+    const visited = new Set<string>()
+    for (let p = 0; p < expected; p++) {
+      const items = await sidebar.evaluate((panel) => {
+        const bounds = panel.querySelector('.sequence-viewport')!.getBoundingClientRect()
+        const visible: string[] = []
+        for (const copy of panel.querySelectorAll<HTMLElement>('.step-copy')) {
+          const rect = copy.getBoundingClientRect()
+          if (rect.right <= bounds.left + 1 || rect.left >= bounds.right - 1) continue
+          if (
+            rect.top < bounds.top - 1 ||
+            rect.bottom > bounds.bottom + 1 ||
+            rect.left < bounds.left - 1 ||
+            rect.right > bounds.right + 1 ||
+            copy.scrollWidth > copy.clientWidth + 1
+          )
+            throw new Error('Step explanation clipped or split at ' + copy.innerText)
+          visible.push(copy.closest<HTMLElement>('[data-step]')!.dataset.step!)
+        }
+        return visible
+      })
+      if (!items.length) failures.push('Empty sequence page in ' + title)
+      for (const id of items) visited.add(id)
+      if (!(await next.isVisible()) || (await next.isDisabled())) break
+      await next.click()
+    }
+    if (visited.size !== expected) failures.push('Inaccessible steps in ' + title)
+    for (
+      let k = 0;
+      k < expected && (await previous.isVisible()) && (await previous.isEnabled());
+      k++
+    )
+      await previous.click()
+  }
   const geometry = () =>
     page.evaluate(() =>
       JSON.stringify(
@@ -43,8 +86,15 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
       ...Object.keys(sequence.paths).filter((n) => n !== sequence.focus),
     ]
     for (const [j, name] of names.entries()) {
-      if (j === 0) await control.click()
-      else
+      if (j === 0) {
+        for (
+          let k = 0;
+          k < sequences.length && (await control.evaluate((b) => b.hasAttribute('inert')));
+          k++
+        )
+          await next.click()
+        await control.click()
+      } else
         await page.evaluate(
           (hash) => {
             location.hash = hash
@@ -106,6 +156,8 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
               !e.description ||
               !path ||
               !b ||
+              b.dataset.tooltip !== e.description ||
+              b.tabIndex !== 0 ||
               b.querySelector('.step-title')?.textContent !== e.label ||
               !b.querySelector('.order')?.textContent?.split(', ').includes(label) ||
               item?.dataset.step !== label ||
@@ -137,8 +189,15 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
             if (badges.slice(0, k).some((b) => within(b.getBoundingClientRect())))
               issues.push('Overlapping edge titles at ' + b.textContent)
           }
-          if (document.documentElement.scrollWidth > innerWidth + 1)
-            issues.push('Sequence overflows page')
+          const side = document.querySelector('.sequences')!.getBoundingClientRect()
+          if (
+            area.right > side.left + 1 ||
+            side.right > innerWidth + 1 ||
+            side.bottom > innerHeight + 1 ||
+            document.documentElement.scrollHeight > innerHeight + 1 ||
+            document.documentElement.scrollWidth > innerWidth + 1
+          )
+            issues.push('Sequence panel must fit beside the diagram')
           return issues
         },
         { name, groups: sequence.paths[name] },
@@ -146,11 +205,29 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
       failures.push(
         ...issues.map((problem) => sequence.name + ' / ' + name + ' at ' + width + ': ' + problem),
       )
+      await checkPages(
+        sequence.name,
+        sequence.paths[name].reduce((sum, step) => sum + 1 + (step[2]?.length ?? 0), 0),
+      )
       if (shots && j === 0)
         await page.screenshot({
           path: resolve(shots, width + '-sequence-' + i + '.png'),
           fullPage: true,
         })
+      if (j === 0 && width === 1024) {
+        await toggle.click()
+        await settle()
+        const badge = page.locator('.focused .step-badge:visible').first()
+        await badge.hover()
+        const tip = page.getByRole('tooltip')
+        if (
+          !(await tip.isVisible()) ||
+          (await tip.innerText()) !== (await badge.getAttribute('data-tooltip'))
+        )
+          failures.push('Missing step tooltip with the panel closed in ' + name)
+        await toggle.click()
+        await settle()
+      }
       await control.click()
       await settle()
       if (await visible.count()) failures.push('Failed to clear ' + sequence.name)
@@ -158,5 +235,12 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
         failures.push('Sequence changed component layout in ' + name)
     }
   }
+  await toggle.click()
+  await settle()
+  if (
+    (await sidebar.isVisible()) ||
+    (await page.locator('.overview').evaluate((el) => el.clientWidth)) < width - 2
+  )
+    failures.push('Closing the sequence panel did not restore the full diagram')
   return { count: sequences.length, failures }
 }

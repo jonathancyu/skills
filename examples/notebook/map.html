@@ -7,10 +7,7 @@
   <title>Architecture</title>
   <style>
     body { margin: 0; background: light-dark(#f5f6f7, #111317); }
-    [data-architecture-page] [data-map] { display:flex;flex-direction:column; min-height:100dvh; border:none; border-radius:0 }
-    [data-architecture-page] [data-map] .overview { height:auto; flex:1; min-height:max(450px, calc(100dvh - 264px)) }
-    [data-architecture-page] [data-map]:has(.sequences) .overview { flex:0 0 max(450px, calc(100dvh - 220px)) }
-    [data-architecture-page] .sequences { flex:1 }
+    body[data-architecture-page] [data-map]:not([hidden]) { height:100dvh; border:none; border-radius:0 }
     [data-architecture-page] button {cursor:pointer}
     #responsibility {
       position: fixed;
@@ -65,6 +62,13 @@
   text-align: left;
   min-width: 0;
   box-sizing: border-box;
+  &:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(100dvh, clamp(520px, 76vw, 840px));
+    overflow: clip;
+  }
   & *,
   & *::before,
   & *::after {
@@ -103,6 +107,7 @@
     transform-origin: left center;
   }
   & .top {
+    grid-column: 1 / -1;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -297,7 +302,10 @@
   & .overview {
     position: relative;
     width: 100%;
-    height: clamp(500px, 76cqi, 780px);
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+    height: 100%;
     overflow: clip;
     isolation: isolate;
     touch-action: none;
@@ -617,67 +625,137 @@
     }
   }
 
-  & .sequences {
-    border-top: 1px solid var(--edge);
-    background: var(--face);
-    padding: 12px clamp(18px, 3vw, 46px) 14px;
+  & button.sequence-toggle {
+    display: inline-flex;
+    padding: 0 11px;
+    gap: 8px;
+    flex: none;
+    min-height: 34px;
+    border: 1px solid var(--edge);
     color: var(--ink);
     font:
-      450 13px/1.4 -apple-system,
+      560 13px/1.3 -apple-system,
       system-ui,
       sans-serif;
-    position: relative;
-    z-index: 3;
   }
-  & .sequence-menu {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 5px;
+  & button.sequence-toggle:is(:hover, :focus-visible, [aria-expanded='true']) {
+    color: var(--accent-ink);
+    background: var(--accent-wash);
+    border-color: color-mix(in srgb, var(--accent-ink) 35%, var(--edge));
   }
-  & .sequence-label {
-    font-weight: 600;
+  & .sequence-count {
     color: var(--quiet);
-    margin-right: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .sequences {
+    width: clamp(244px, 27cqi, 366px);
+    max-width: 44cqi;
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+    border-left: 1px solid var(--edge);
+    background: var(--face);
+    color: var(--ink);
+    font:
+      450 13px/1.5 -apple-system,
+      system-ui,
+      sans-serif;
+    padding: 14px clamp(12px, 1.3cqi, 24px);
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+  }
+  & .sequences[hidden],
+  & .sequences [hidden] {
+    display: none;
+  }
+  & .sequence-viewport {
+    flex: 1;
+    min-height: 0;
+    overflow: clip;
+  }
+  & .sequence-flow {
+    height: 100%;
+    columns: 1;
+    column-gap: 0;
+    column-fill: auto;
+  }
+  & .sequences > .sequence-menu {
+    border-bottom: 1px solid var(--edge);
+    padding-bottom: 12px;
+    margin-bottom: 6px;
   }
   & .sequence-menu button {
-    font-size: 13px;
-    font-weight: 550;
-    color: var(--ink);
-    min-height: 36px;
-    background: var(--paper);
-    border: 1px solid var(--edge);
-    padding: 7px 12px;
-    gap: 8px;
+    width: 100%;
+    break-inside: avoid;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 560;
+    line-height: 1.36;
+    min-height: 43px;
+    padding: 10px 12px;
+    gap: 9px;
+    outline-offset: -2px;
   }
-  & .sequence-menu button.locate {
-    margin-left: auto;
+  & .sequence-menu button::after {
+    content: '›';
+    color: var(--quiet);
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  & .sequence-menu.compact [aria-pressed='false'] {
+    display: none;
   }
   & .sequence-menu button[aria-pressed='true']::after {
     content: '×';
-    font-size: 16px;
-    line-height: 1;
+    color: inherit;
   }
   & .sequence-menu button:is(:hover, :focus-visible, [aria-pressed='true']) {
-    border-color: var(--accent-ink);
     color: var(--accent-ink);
     background: var(--accent-wash);
   }
-  & .steps:not([hidden]) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(192px, 100%), 1fr));
-    gap: 14px 20px;
-    padding: 0;
-    margin: 13px 0 0;
+  & .sequence-menu button.locate {
+    color: var(--accent-ink);
+    font-size: 13px;
+  }
+  & .sequence-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding-top: 8px;
+    color: var(--quiet);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    border-top: 1px solid var(--edge);
+  }
+  & .sequence-pager button {
+    padding: 0 8px;
+    color: var(--accent-ink);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  & .sequence-pager button:disabled {
+    color: var(--quiet);
+    background: transparent;
+    opacity: 0.58;
+    cursor: default;
+  }
+  & .steps,
+  & .substeps {
     list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  & .step-copy {
+    padding: 11px 6px;
+    break-inside: avoid;
   }
   & .substeps {
-    display: grid;
-    gap: 12px;
-    list-style: none;
     border-left: 1px solid var(--edge);
-    margin: 11px 0 0 9px;
-    padding: 0 0 0 13px;
+    margin-left: 15px;
+    padding-left: 12px;
   }
   & .substeps .order {
     color: var(--accent-ink);
@@ -708,7 +786,10 @@
     box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 6%, transparent);
     gap: 5px;
   }
-  & .step-badge.inspect {
+  & .step-badge[data-tooltip] {
+    cursor: help;
+  }
+  & .step-badge:is(.inspect, :hover, :focus-visible) {
     background: var(--accent-wash);
     outline: 2px solid var(--accent-ink);
   }
@@ -731,7 +812,7 @@
   }
   & .explanation {
     display: block;
-    margin: 6px 0 0;
+    margin: 5px 0 0 26px;
     color: var(--quiet);
     text-wrap: pretty;
   }
@@ -945,11 +1026,30 @@
     return mark
   }
   function sequenceList(m) {
-    const footer = el('section', 'sequences')
+    const panel = el('aside', 'sequences')
+    panel.id = root.id + '-' + m.dataset.map + '-sequences'
+    panel.setAttribute('aria-label', 'Sequences')
+    const toggle = button('Sequences', () => show(panel.hidden))
+    toggle.classList.add('sequence-toggle')
+    toggle.setAttribute('aria-controls', panel.id)
+    const icon = svg('svg', {
+      viewBox: '0 0 18 18',
+      width: 17,
+      height: 17,
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.5,
+      'aria-hidden': 'true',
+    })
+    icon.append(
+      svg('rect', { x: 1.5, y: 2, width: 15, height: 14, rx: 2.5 }),
+      svg('path', { d: 'M11 2v14' }),
+    )
+    toggle.prepend(icon)
+    toggle.append(el('span', 'sequence-count', String(sequences.length)))
     const menu = el('div', 'sequence-menu')
     menu.setAttribute('role', 'group')
     menu.setAttribute('aria-label', 'Sequences')
-    menu.append(el('strong', 'sequence-label', 'Sequences'))
     const controls = sequences.map((s, j) => {
       const b = button(s.name, () => chooseSequence(j))
       b.dataset.sequence = s.name
@@ -958,22 +1058,78 @@
     })
     const list = el('ol', 'steps')
     list.setAttribute('aria-live', 'polite')
-    footer.append(menu, list)
-    function update() {
-      for (const [j, b] of controls.entries())
-        b.setAttribute('aria-pressed', String(j === state.sequence))
+    const viewport = el('div', 'sequence-viewport')
+    const flow = el('div', 'sequence-flow')
+    const pager = el('div', 'sequence-pager')
+    const number = el('span')
+    number.setAttribute('aria-live', 'polite')
+    let current = 0
+    const previous = button('Previous', () => turn(current - 1))
+    const next = button('Next', () => turn(current + 1))
+    previous.setAttribute('aria-label', 'Previous page')
+    next.setAttribute('aria-label', 'Next page')
+    pager.append(previous, number, next)
+    viewport.append(flow)
+    flow.append(menu, list)
+    panel.append(viewport, pager)
+    // A column is one page. Let the browser measure wrapped text, including
+    // substeps, so the page boundary follows the actual fonts and available height.
+    function pageCount() {
+      return Math.max(1, Math.round(flow.scrollWidth / flow.clientWidth))
+    }
+    function turn(to) {
+      if (!flow.clientWidth) return
+      const count = pageCount()
+      current = Math.min(count - 1, Math.max(0, to))
+      previous.disabled = !current
+      next.disabled = current === count - 1
+      number.textContent = current + 1 + ' / ' + count
+      flow.style.transform = 'translateX(' + -100 * current + '%)'
+      if (flow.contains(menu)) {
+        const bounds = viewport.getBoundingClientRect()
+        for (const b of controls) {
+          const x = b.getBoundingClientRect().left
+          b.inert = x < bounds.left - 1 || x >= bounds.right - 1
+        }
+      }
+    }
+    function fit() {
+      if (!panel.clientHeight) return
+      pager.hidden = true
+      menu.classList.toggle(
+        'compact',
+        !list.hidden && (controls.length > 3 || panel.clientHeight < 480),
+      )
+      if (pageCount() > 1) pager.hidden = false
+      turn(current)
+    }
+    function show(open) {
+      panel.hidden = !open
+      toggle.setAttribute('aria-expanded', String(open))
+      if (open) fit()
+    }
+    show(state.sequence !== null)
+    new ResizeObserver(fit).observe(panel)
+    function update(prev) {
       const active = sequences[state.sequence]
+      if (active && prev?.sequence !== state.sequence) show(true)
       const pairs = stepPairs()
       const view = active && !pairs.length ? index.get(active.focus) : state.view
       const steps = stepPairs(view)
-      const links = views[view].layout.Ports.links
-      const exit = menu.querySelector('.locate')
-      exit?.remove()
+      const links = views[view]?.layout.Ports.links ?? []
+      menu.querySelector('.locate')?.remove()
       if (active && !pairs.length) {
         const jump = button('Focus ' + name(view), () => go(view))
         jump.classList.add('locate')
         menu.append(jump)
       }
+      for (const [j, b] of controls.entries()) {
+        b.inert = false
+        b.setAttribute('aria-pressed', String(j === state.sequence))
+      }
+      // Keep the active sequence in reach while paging through its steps.
+      if (active && flow.contains(menu)) panel.prepend(menu)
+      if (!active && !flow.contains(menu)) flow.prepend(menu)
       list.replaceChildren()
       list.hidden = !active
       list.setAttribute('aria-label', active ? active.name + ' · ' + name(view) : 'Sequence steps')
@@ -981,9 +1137,11 @@
       for (const [a, b, id, under] of steps) {
         const edge = links.find((e) => e.from === a && e.to === b)
         const item = el('li', 'step')
+        const copy = el('div', 'step-copy')
         const heading = el('strong', 'step-name')
         heading.append(numberMark(id), el('span', 'step-title', edge.label))
-        item.append(heading, el('span', 'explanation', edge.description))
+        copy.append(heading, el('span', 'explanation', edge.description))
+        item.append(copy)
         item.dataset.step = id
         item.setAttribute('aria-label', id + '. ' + edge.label + '. ' + edge.description)
         const highlight = (on) => {
@@ -992,8 +1150,8 @@
           )
           target?.classList.toggle('inspect', on)
         }
-        item.onpointerover = (event) => highlight(event.target.closest('.step') === item)
-        item.onpointerleave = () => highlight(false)
+        copy.onpointerenter = () => highlight(true)
+        copy.onpointerleave = () => highlight(false)
         if (under) {
           if (!children) {
             children = el('ol', 'substeps')
@@ -1007,8 +1165,10 @@
         }
       }
       m.classList.toggle('tracing', !!active)
+      current = 0
+      fit()
     }
-    return { footer, update }
+    return { panel, toggle, update }
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   function header() {
@@ -1300,7 +1460,12 @@
       const hit = svg('path', { class: 'wire-hit' })
       const badge = el('span', 'step-badge')
       badge.hidden = true
-      badge.setAttribute('aria-hidden', 'true')
+      if (e.description) {
+        badge.tabIndex = 0
+        badge.setAttribute('role', 'note')
+        badge.dataset.tooltip = e.description
+        badge.setAttribute('aria-description', e.description)
+      }
       panel.append(badge)
       const link = { ...e, line, hit, badge }
       if (e.label) hit.dataset.tooltip = e.label
@@ -1363,6 +1528,7 @@
         e.badge.classList.remove('inspect')
         if (used) {
           e.badge.dataset.order = numbers.join(',')
+          e.badge.setAttribute('aria-label', numbers.join(', ') + '. ' + e.label)
           e.badge.replaceChildren(numberMark(numbers.join(', ')), el('span', 'step-title', e.label))
         } else delete e.badge.dataset.order
       }
@@ -1400,10 +1566,13 @@
     for (const p of planes) stage.append(p.panel)
     const announcement = el('span', 'sr-only')
     announcement.setAttribute('aria-live', 'polite')
-    const traces = sequenceList(m)
+    const traces = sequences.length ? sequenceList(m) : null
     const navigation = header()
     m.replaceChildren(navigation.head, stage, announcement)
-    if (sequences.length) m.append(traces.footer)
+    if (traces) {
+      navigation.head.append(traces.toggle)
+      m.append(traces.panel)
+    }
     const boxes = new Map()
     let width = 0,
       height = 0,
@@ -1582,7 +1751,7 @@
     }
     function update(prev) {
       if (prev) stage.dataset.interactive = 'true'
-      if (prev?.view !== state.view || prev?.sequence !== state.sequence) traces.update()
+      if (prev?.view !== state.view || prev?.sequence !== state.sequence) traces?.update(prev)
       if (prev?.view !== state.view) {
         navigation.update(!!prev)
         announcement.textContent = name(state.view)
@@ -1740,7 +1909,7 @@
     const bottom=atPointer?event.clientY:r.bottom
     const w=tip.offsetWidth, h=tip.offsetHeight
     const midX=(left+right-w)/2, midY=(top+bottom-h)/2
-    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.top')].map(n=>n.getBoundingClientRect())
+    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.focused .step-badge:not([hidden]),.sequences:not([hidden]),.top')].map(n=>n.getBoundingClientRect())
     const overlap=(x,y,b)=>Math.max(0,Math.min(x+w,b.right)-Math.max(x,b.left))*Math.max(0,Math.min(y+h,b.bottom)-Math.max(y,b.top))
     const candidates=[[midX,top-h-10],[midX,bottom+10],[right+12,midY],[left-w-12,midY]]
     const best=candidates.map(([x,y])=>{
@@ -1771,7 +1940,7 @@
     if(current?.matches(':hover,:focus-visible'))show(current)
   },{passive:true})
   window.addEventListener('blur',hide)
-  new MutationObserver(()=>{if(anchor && !anchor.isConnected)hide()}).observe(map,{childList:true,subtree:true})
+  new MutationObserver(()=>{if(anchor && (!anchor.isConnected || anchor.hidden))hide()}).observe(map,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']})
 </script>
 </body>
 </html>

@@ -7,10 +7,7 @@
   <title>Architecture</title>
   <style>
     body { margin: 0; background: light-dark(#f5f6f7, #111317); }
-    [data-architecture-page] [data-map] { display:flex;flex-direction:column; min-height:100dvh; border:none; border-radius:0 }
-    [data-architecture-page] [data-map] .overview { height:auto; flex:1; min-height:max(450px, calc(100dvh - 264px)) }
-    [data-architecture-page] [data-map]:has(.sequences) .overview { flex:0 0 max(450px, calc(100dvh - 220px)) }
-    [data-architecture-page] .sequences { flex:1 }
+    body[data-architecture-page] [data-map]:not([hidden]) { height:100dvh; border:none; border-radius:0 }
     [data-architecture-page] button {cursor:pointer}
     #responsibility {
       position: fixed;
@@ -58,7 +55,7 @@
     const bottom=atPointer?event.clientY:r.bottom
     const w=tip.offsetWidth, h=tip.offsetHeight
     const midX=(left+right-w)/2, midY=(top+bottom-h)/2
-    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.top')].map(n=>n.getBoundingClientRect())
+    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.focused .step-badge:not([hidden]),.sequences:not([hidden]),.top')].map(n=>n.getBoundingClientRect())
     const overlap=(x,y,b)=>Math.max(0,Math.min(x+w,b.right)-Math.max(x,b.left))*Math.max(0,Math.min(y+h,b.bottom)-Math.max(y,b.top))
     const candidates=[[midX,top-h-10],[midX,bottom+10],[right+12,midY],[left-w-12,midY]]
     const best=candidates.map(([x,y])=>{
@@ -89,7 +86,7 @@
     if(current?.matches(':hover,:focus-visible'))show(current)
   },{passive:true})
   window.addEventListener('blur',hide)
-  new MutationObserver(()=>{if(anchor && !anchor.isConnected)hide()}).observe(map,{childList:true,subtree:true})
+  new MutationObserver(()=>{if(anchor && (!anchor.isConnected || anchor.hidden))hide()}).observe(map,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']})
 </script>
 </body>
 </html>
