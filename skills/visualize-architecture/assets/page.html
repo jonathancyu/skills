@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Architecture</title>
+  <style>
+    body { margin: 0; background: light-dark(#f5f6f7, #111317); }
+    [data-architecture-page] [data-map] { display:flex;flex-direction:column; min-height:100dvh; border:none; border-radius:0 }
+    [data-architecture-page] [data-map] .overview { height:auto; flex:1; min-height:max(450px, calc(100dvh - 264px)) }
+    [data-architecture-page] [data-map]:has(.sequences) .overview { flex:0 0 max(450px, calc(100dvh - 220px)) }
+    [data-architecture-page] .sequences { flex:1 }
+    [data-architecture-page] button {cursor:pointer}
+    #responsibility {
+      position: fixed;
+      z-index: 3;
+      width: max-content;
+      max-width: min(315px, calc(100vw - 24px));
+      box-sizing: border-box;
+      font: 480 13px/1.45 -apple-system, system-ui, sans-serif;
+      padding: 9px 13px;
+      pointer-events: none;
+      overflow-wrap: anywhere;
+      border-radius: 9px;
+      background: light-dark(#202a3b, #e4ebf8);
+      color: light-dark(#f8faff, #111b2b);
+      box-shadow: 0 3px 15px light-dark(#1c263720, #0004);
+    }
+  </style>
+</head>
+<body data-architecture-page>
+%%EXPLORER%%
+<script>
+  // The offline page has no host tooltip runtime.
+  const map = document.querySelector('[data-map]')
+  const tip = document.createElement('div')
+  tip.id = 'responsibility'
+  tip.setAttribute('role', 'tooltip')
+  tip.hidden = true
+  document.body.append(tip)
+  let anchor
+  function hide() {
+    tip.hidden = true
+    anchor = null
+  }
+  function show(target, event) {
+    if (!target || !target.dataset.tooltip || target === anchor) return
+    anchor = target
+    tip.textContent = target.dataset.tooltip
+    tip.hidden = false
+    const r = target.getBoundingClientRect()
+    if(r.bottom<0 || r.top>innerHeight)return hide()
+    const atPointer = target.matches('path') && event?.type === 'pointerover'
+    const left=atPointer?event.clientX:r.left
+    const right=atPointer?event.clientX:r.right
+    const top=atPointer?event.clientY:r.top
+    const bottom=atPointer?event.clientY:r.bottom
+    const w=tip.offsetWidth, h=tip.offsetHeight
+    const midX=(left+right-w)/2, midY=(top+bottom-h)/2
+    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.top')].map(n=>n.getBoundingClientRect())
+    const overlap=(x,y,b)=>Math.max(0,Math.min(x+w,b.right)-Math.max(x,b.left))*Math.max(0,Math.min(y+h,b.bottom)-Math.max(y,b.top))
+    const candidates=[[midX,top-h-10],[midX,bottom+10],[right+12,midY],[left-w-12,midY]]
+    const best=candidates.map(([x,y])=>{
+      x=Math.max(10,Math.min(innerWidth-w-10,x))
+      y=Math.max(8,Math.min(innerHeight-h-8,y))
+      const cost=obstacles.reduce((sum,b)=>sum+overlap(x,y,b),0)+(atPointer?0:100*overlap(x,y,r))
+      return {x,y,cost}
+    }).sort((a,b)=>a.cost-b.cost)[0]
+    tip.style.left = Math.round(best.x)+'px'
+    tip.style.top = Math.round(best.y)+'px'
+  }
+  map.addEventListener('pointerover',e=>{
+    if(e.pointerType!=='touch')show(e.target.closest('[data-tooltip]'),e)
+  })
+  map.addEventListener('pointerout', e=>{
+    if(anchor && !anchor.contains(e.relatedTarget))hide()
+  })
+  map.addEventListener('focusin', e=>{
+    if(e.target.matches(':focus-visible'))show(e.target.closest('[data-tooltip]'),e)
+  })
+  map.addEventListener('focusout', hide)
+  map.addEventListener('pointerdown', hide)
+  map.addEventListener('keydown',e=>{if(e.key==='Escape')hide()})
+  window.addEventListener('resize',hide)
+  window.addEventListener('scroll',()=>{
+    const current=anchor
+    hide()
+    if(current?.matches(':hover,:focus-visible'))show(current)
+  },{passive:true})
+  window.addEventListener('blur',hide)
+  new MutationObserver(()=>{if(anchor && !anchor.isConnected)hide()}).observe(map,{childList:true,subtree:true})
+</script>
+</body>
+</html>

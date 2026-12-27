@@ -1,0 +1,19 @@
+{
+  "name": "visualize-architecture",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "generate": "bun scripts/generate.ts",
+    "verify": "bun scripts/verify.ts",
+    "check": "bun --bun tsc --noEmit && bun test"
+  },
+  "dependencies": {
+    "elkjs": "0.12.2",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "playwright-core": "1.66.1"
+  }
+}

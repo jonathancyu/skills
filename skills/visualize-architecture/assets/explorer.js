@@ -1,0 +1,835 @@
+;(() => {
+  const root = document.getElementById('%%ROOT%%')
+  const graph = JSON.parse(document.getElementById('%%ROOT%%-data').textContent)
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text) e.textContent = text
+    return e
+  }
+  const svg = (tag, attrs) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag)
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
+    return e
+  }
+
+  const button = (label, action) => {
+    const b = el('button', 'name cursor-interaction')
+    b.type = 'button'
+    const span = el('span')
+    for (const [i, part] of label.split(/(?<=\.|_|\/)|(?<=[a-z])(?=[A-Z])/u).entries()) {
+      if (i) span.append(el('wbr'))
+      span.append(part)
+    }
+    b.append(span)
+    b.addEventListener('click', action)
+    return b
+  }
+  const surfaces = [...root.querySelectorAll('[data-map]')]
+  const views = graph.views
+  const index = new Map(views.map((v, i) => [v.name, i]))
+  const standalone = !!root.closest('[data-architecture-page]')
+  const hashes = views.map((v) =>
+    encodeURIComponent(v.name.toLowerCase().trim().replace(/\s+/g, '-')),
+  )
+  const sequences = graph.sequences ?? []
+  const slugs = sequences.map((s) =>
+    encodeURIComponent(s.name.toLowerCase().trim().replace(/\s+/g, '-')),
+  )
+  const fromHash = () => {
+    const [anchor, token] = (standalone ? location.hash.slice(1) : '').split('?sequence=')
+    let view = hashes.indexOf(anchor)
+    const j = token || view < 0 ? slugs.indexOf(token ?? anchor) : -1
+    if (view < 0 && j >= 0) view = index.get(sequences[j].focus)
+    if (view < 0) view = 0
+    return { view, selected: null, sequence: j < 0 ? null : j }
+  }
+  const name = (i) => (i === -1 ? graph.name : views[i].name)
+  const boxFor = (i, id) => views[i]?.layout.Ports.boxes.find((n) => n.id === id)
+  const linksOf = (i) =>
+    [...views[i].layout.Ports.boxes, ...(views[i].layout.Ports.groups ?? [])].filter((n) => n.open)
+  // Each scope is placed once. Multiple paths and cycles navigate to the same
+  // location. A cross-link never displaces a real enclosure.
+  const roots = views.flatMap((v, i) => (v.detail ? [] : [i]))
+  const parents = new Map(),
+    order = roots.slice()
+  const seen = new Set(roots)
+  function descend() {
+    for (const i of order) {
+      for (const n of linksOf(i)) {
+        const next = index.get(n.open)
+        if (seen.has(next) || n.peek?.length === 0) continue
+        seen.add(next)
+        parents.set(next, { i, id: n.id })
+        order.push(next)
+      }
+    }
+  }
+  descend()
+  for (const i of order) {
+    for (const n of linksOf(i)) {
+      const next = index.get(n.open)
+      if (!seen.has(next)) {
+        seen.add(next)
+        parents.set(next, { i, id: n.id })
+        order.push(next)
+        descend()
+      }
+    }
+  }
+  function lineage(i) {
+    const path = []
+    while (i != null && i >= 0) {
+      path.unshift(i)
+      i = parents.get(i)?.i
+    }
+    return path
+  }
+  let state = fromHash()
+  let stack = []
+  let scenes = [],
+    keyboardMode = false
+  root.addEventListener(
+    'pointerdown',
+    () => {
+      keyboardMode = false
+    },
+    true,
+  )
+  root.addEventListener(
+    'keydown',
+    () => {
+      keyboardMode = true
+    },
+    true,
+  )
+  const valid = (s) =>
+    !!s &&
+    Number.isInteger(s.view) &&
+    (s.view === -1 || !!views[s.view]) &&
+    (s.sequence === null || (Number.isInteger(s.sequence) && !!sequences[s.sequence])) &&
+    (s.selected === null || !!boxFor(s.view, s.selected))
+  function restore(snapshot) {
+    const saved = snapshot?.privateContent
+    if (saved?.key !== root.id || !valid(saved.state)) return
+    state = saved.state
+    stack = Array.isArray(saved.stack) ? saved.stack.filter(valid).slice(-18) : []
+  }
+  function save() {
+    if (standalone) {
+      const hash =
+        '#' +
+        (hashes[state.view] ?? '~') +
+        (state.sequence !== null ? '?sequence=' + slugs[state.sequence] : '')
+      if (location.hash !== hash)
+        try {
+          history.replaceState(null, '', hash)
+        } catch {}
+    }
+    const snapshot = {
+      modelContent: {
+        diagram: name(state.view),
+        sequence: sequences[state.sequence]?.name ?? null,
+        component: boxFor(state.view, state.selected)?.name ?? null,
+      },
+      privateContent: { key: root.id, state, stack },
+    }
+    if (JSON.stringify(snapshot).length < 6000)
+      window.openai?.setWidgetState?.(snapshot)?.catch(() => {})
+  }
+  function move(next, push = true) {
+    const prev = state
+    if (push && (prev.view !== next.view || prev.selected !== next.selected))
+      stack = stack.slice(-17).concat({ ...prev, selected: null })
+    state = { sequence: prev.sequence, ...next }
+    draw(prev)
+    save()
+  }
+  function go(view) {
+    if (stack.length && stack.at(-1).view === view && state.view !== view)
+      return move(stack.pop(), false)
+    move({ view, selected: null })
+  }
+  function up(clearSelection = true) {
+    if (clearSelection && state.selected !== null) return move({ ...state, selected: null }, false)
+    if (stack.length) return move(stack.pop(), false)
+    if (state.view !== 0) move({ view: parents.get(state.view)?.i ?? 0, selected: null }, false)
+    else move({ view: 0, selected: null }, false)
+  }
+  function stepPairs(i = state.view) {
+    const route = sequences[state.sequence]
+    const key = name(i)
+    return route && Object.hasOwn(route.paths, key) ? route.paths[key] : []
+  }
+  function chooseSequence(sequence) {
+    if (sequence === state.sequence)
+      return move({ ...state, sequence: null, selected: null }, false)
+    const view = index.get(sequences[sequence].focus)
+    move({ view, sequence, selected: null }, view !== state.view)
+  }
+  function numberMark(number) {
+    const mark = el('span', 'order', String(number))
+    mark.setAttribute('aria-hidden', 'true')
+    return mark
+  }
+  function sequenceList(m) {
+    const footer = el('section', 'sequences')
+    const menu = el('div', 'sequence-menu')
+    menu.setAttribute('role', 'group')
+    menu.setAttribute('aria-label', 'Sequences')
+    menu.append(el('strong', 'sequence-label', 'Sequences'))
+    const controls = sequences.map((s, j) => {
+      const b = button(s.name, () => chooseSequence(j))
+      b.dataset.sequence = s.name
+      menu.append(b)
+      return b
+    })
+    const list = el('ol', 'steps')
+    list.setAttribute('aria-live', 'polite')
+    footer.append(menu, list)
+    function update() {
+      for (const [j, b] of controls.entries())
+        b.setAttribute('aria-pressed', String(j === state.sequence))
+      const active = sequences[state.sequence]
+      const pairs = stepPairs()
+      const view = active && !pairs.length ? index.get(active.focus) : state.view
+      const edges = stepPairs(view).map(([a, b]) =>
+        views[view].layout.Ports.links.find((e) => e.from === a && e.to === b),
+      )
+      const exit = menu.querySelector('.locate')
+      exit?.remove()
+      if (active && !pairs.length) {
+        const jump = button('Focus ' + name(view), () => go(view))
+        jump.classList.add('locate')
+        menu.append(jump)
+      }
+      list.replaceChildren()
+      list.hidden = !active
+      list.setAttribute('aria-label', active ? active.name + ' · ' + name(view) : 'Sequence steps')
+      for (const [j, edge] of edges.entries()) {
+        const item = el('li', 'step')
+        const heading = el('strong', 'step-name')
+        heading.append(numberMark(j + 1), el('span', 'step-title', edge.label))
+        item.append(heading, el('span', 'explanation', edge.description))
+        item.dataset.step = String(j + 1)
+        const highlight = (on) => {
+          const target = [...m.querySelectorAll('.focused [data-order]')].find((b) =>
+            b.dataset.order.split(',').includes(String(j + 1)),
+          )
+          target?.classList.toggle('inspect', on)
+        }
+        item.onpointerenter = () => highlight(true)
+        item.onpointerleave = () => highlight(false)
+        list.append(item)
+      }
+      m.classList.toggle('tracing', !!active)
+    }
+    return { footer, update }
+  }
+  function header() {
+    const head = el('div', 'top')
+    const nav = el('nav')
+    nav.setAttribute('aria-label', 'Diagram focus')
+    const back = button('Back', () => up(false))
+    back.classList.add('back')
+    back.disabled = !stack.length && state.view === 0
+    back.setAttribute('aria-label', 'Back')
+    if (!back.disabled)
+      back.setAttribute(
+        'aria-description',
+        'Return to ' + name(stack.at(-1)?.view ?? parents.get(state.view)?.i ?? 0),
+      )
+    back.prepend(el('span', 'back-arrow', '←'))
+    nav.append(back)
+    const project = button(graph.name, () => go(roots.length > 1 ? -1 : 0))
+    project.classList.add('root-symbol')
+    project.setAttribute('aria-label', 'Fit ' + graph.name)
+    nav.append(project)
+    for (const i of lineage(state.view)) {
+      if (i === state.view && !views[i].detail) break
+      const part = i === state.view ? el('strong', '', name(i)) : button(name(i), () => go(i))
+      nav.append(el('span', 'separator', '/'), part)
+    }
+    head.append(nav)
+    const tabs = el('div', 'perspectives')
+    tabs.setAttribute('role', 'group')
+    tabs.setAttribute('aria-label', 'Viewpoint')
+    for (const [i, v] of views.entries()) {
+      if (v.detail) continue
+      const b = button(v.name, () => go(i))
+      b.dataset.view = v.name
+      b.setAttribute('aria-pressed', String(lineage(state.view)[0] === i))
+      tabs.append(b)
+    }
+    if (tabs.childElementCount > 1) head.append(tabs)
+    return head
+  }
+  function miniature(box) {
+    const child = views[index.get(box.open)].layout.Ports
+    const groups = child.groups ?? []
+    const all = [...child.boxes, ...groups]
+    const members = new Set(groups.flatMap((g) => g.members))
+    const parts = box.peek
+      ? box.peek.map((id) => all.find((n) => n.id === id))
+      : groups.length > 1
+        ? [...groups, ...child.boxes.filter((n) => !members.has(n.id))]
+        : child.boxes
+    const peek = el('span', 'preview')
+    peek.setAttribute('aria-hidden', 'true')
+    for (const item of parts) {
+      const tile = el('span', 'part', item.name)
+      tile.dataset.part = item.id
+      peek.append(tile)
+    }
+    return peek
+  }
+  function packageButton(box, i) {
+    const b = button(box.name, () => {
+      if (state.view !== i) return go(i)
+      if (box.open) return go(index.get(box.open))
+      move({ view: i, selected: state.selected === box.id ? null : box.id }, false)
+    })
+    b.dataset.symbol = box.id
+    b.setAttribute('aria-label', box.name)
+    if (box.note) b.append(el('span', 'responsibility', box.note))
+    if (box.open) {
+      b.dataset.open = box.open
+      if (box.peek?.length !== 0) b.append(miniature(box))
+      else b.classList.add('reference')
+      const action = el('span', 'open-action', box.open === box.name ? 'Open' : 'Open ' + box.open)
+      action.setAttribute('aria-hidden', 'true')
+      b.append(action)
+    } else b.setAttribute('aria-pressed', 'false')
+    const glyph = svg('svg', {
+      viewBox: '0 0 24 24',
+      'aria-hidden': true,
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.65,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    })
+    const marks = {
+      browser: 'M3 4h18v16H3zM3 9h18M7 6.5h.1M10 6.5h.1',
+      client:
+        'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
+      worker: 'M13 2 4 14h7l-1 8 10-13h-8z',
+      store:
+        'M3 6a9 3.5 0 0 0 18 0a9 3.5 0 0 0-18 0Zm0 0v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0',
+      code: 'M7 7l-5 5 5 5m10 0 5-5-5-5M10 20l4-16',
+      http: 'M2 7h18l-4-4m6 14H4l4 4',
+      class:
+        'M8 3H6Q4 3 4 6v3q0 3-3 3 3 0 3 3v3q0 3 2 3h2m8-18h2q2 0 2 3v3q0 3 3 3-3 0-3 3v3q0 3-2 3h-2M10 12h4',
+      event: 'M2 12h5l3-9 4 18 3-9h5',
+    }
+    const shape =
+      marks[box.icon] ||
+      (box.icon === 'package'
+        ? 'M3 7 12 2l9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5'
+        : box.icon === 'directory'
+          ? 'M3 5h7l2 2h9v12H3z M3 10h18'
+          : 'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h5')
+    glyph.append(svg('path', { d: shape }))
+    b.firstElementChild.classList.add('label')
+    const text = el('span')
+    text.append(...b.firstElementChild.childNodes)
+    b.firstElementChild.append(glyph, text)
+    return b
+  }
+  function route(points, corner) {
+    let d = 'M' + points[0].join(' ')
+    for (let i = 1; i < points.length - 1; i++) {
+      const [x, y] = points[i]
+      const shorten = ([u, v]) => {
+        const len = Math.hypot(x - u, y - v) || 1
+        const cut = Math.min(corner, len / 2) / len
+        return [x + cut * (u - x), y + cut * (v - y)].join(' ')
+      }
+      d += ' L' + shorten(points[i - 1]) + ' Q' + x + ' ' + y + ' ' + shorten(points[i + 1])
+    }
+    const [x, y] = points.at(-1),
+      [u, v] = points.at(-2)
+    const angle = Math.atan2(y - v, x - u),
+      dx = Math.cos(angle),
+      dy = Math.sin(angle)
+    const end = (along, across) =>
+      [x + dx * along - dy * across, y + dy * along + dx * across].join(' ')
+    return d + ' L' + end(-1, 0) + ' M' + end(-6, -3.5) + ' L' + end(-1, 0) + ' L' + end(-6, 3.5)
+  }
+
+  // Build each sheet once. Focusing changes the camera and emphasis only.
+  function sheet(i, kind) {
+    const panel = el('section', 'layout')
+    panel.dataset.sheet = name(i)
+    panel.setAttribute('aria-label', name(i))
+    const controls = new Map()
+    const frames = new Map()
+    const caption = el('div', 'scope-name', name(i))
+    panel.append(caption)
+    let data
+    const paths = svg('svg', { class: 'traces', 'aria-hidden': true, preserveAspectRatio: 'none' })
+    panel.append(paths)
+    const place = (elem, b) => {
+      elem.style.left = b.x + 'px'
+      elem.style.top = b.y + 'px'
+      elem.style.width = b.width + 'px'
+      elem.style.height = b.height + 'px'
+    }
+    for (const group of views[i].layout.Ports.groups ?? []) {
+      const frame = el('section', 'boundary')
+      frame.dataset.owner = group.id
+      frame.setAttribute('role', 'group')
+      frame.setAttribute('aria-label', group.name)
+      const title = group.open
+        ? button(group.name, () => go(index.get(group.open)))
+        : el('strong', '', group.name)
+      title.classList.add('owner-name')
+      if (group.open) {
+        title.dataset.open = group.open
+        const action = el('span', 'open-action', 'Open')
+        action.setAttribute('aria-hidden', 'true')
+        title.append(action)
+        frame.classList.add('expandable')
+        frame.addEventListener('click', (event) => {
+          if (!event.target.closest('button')) go(index.get(group.open))
+        })
+        title.setAttribute('aria-label', group.name)
+        title.setAttribute(
+          'aria-description',
+          [group.note, 'Open ' + group.open].filter(Boolean).join(' '),
+        )
+      }
+      frame.append(title)
+      if (group.note) {
+        frame.classList.add('explained')
+        frame.setAttribute('aria-description', group.note)
+        frame.append(el('span', 'owner-role', group.note))
+      }
+      frames.set(group.id, frame)
+      panel.append(frame)
+    }
+    const lines = []
+    function light(id = state.view === i ? state.selected : null, only = null) {
+      const neighbors = new Set()
+      if (id) neighbors.add(id)
+      for (const link of lines) {
+        const active = only ? link === only : link.from === id || link.to === id
+        link.line.classList.toggle('hot', active)
+        link.line.classList.toggle('dim', !!(id || only) && !active)
+        if (active) {
+          neighbors.add(link.from)
+          neighbors.add(link.to)
+        }
+      }
+      for (const group of views[i].layout.Ports.groups ?? []) {
+        frames.get(group.id).classList.toggle(
+          'engaged',
+          group.members.some((key) => neighbors.has(key)),
+        )
+      }
+      for (const [key, b] of controls) {
+        b.classList.toggle('related', neighbors.has(key))
+        b.classList.toggle('muted', !!(id || only) && !neighbors.has(key))
+      }
+    }
+
+    for (const box of views[i].layout.Ports.boxes) {
+      const b = packageButton(box, i)
+      b.dataset.kind = box.icon || 'code'
+      b.id = root.id + '-' + kind + '-' + i + '-' + controls.size
+      const diagram = views[i].layout.Ports
+      const calls = diagram.links
+        .filter((l) => l.from === box.id)
+        .map((l) =>
+          [l.label, '→', diagram.boxes.find((n) => n.id === l.to)?.name].filter(Boolean).join(' '),
+        )
+      const description = [box.note, box.open && 'Open ' + box.open, ...calls]
+        .filter(Boolean)
+        .join(' ')
+      if (description) b.setAttribute('aria-description', description)
+      b.onpointerenter = () => light(box.id)
+      b.onpointerleave = () => light()
+      b.onfocus = () => {
+        if (b.matches(':focus-visible')) light(box.id)
+      }
+      b.onblur = () => light()
+      controls.set(box.id, b)
+      panel.append(b)
+    }
+    for (const group of views[i].layout.Ports.groups ?? []) {
+      frames
+        .get(group.id)
+        .setAttribute('aria-owns', group.members.map((id) => controls.get(id).id).join(' '))
+    }
+    for (const e of views[i].layout.Ports.links) {
+      const line = svg('path', { class: 'trace ' + e.kind })
+      line.dataset.from = e.from
+      line.dataset.to = e.to
+      const hit = svg('path', { class: 'wire-hit' })
+      const badge = el('span', 'step-badge')
+      badge.hidden = true
+      badge.setAttribute('aria-hidden', 'true')
+      panel.append(badge)
+      const link = { ...e, line, hit, badge }
+      if (e.label) hit.dataset.tooltip = e.label
+      hit.onpointerenter = () => light(null, link)
+      hit.onpointerleave = () => light()
+      paths.append(line, hit)
+      lines.push(link)
+    }
+    function resize(next) {
+      if (next === data) return
+      data = next
+      panel.style.width = data.width + 'px'
+      panel.style.height = data.height + 'px'
+      paths.setAttribute('viewBox', '0 0 ' + data.width + ' ' + data.height)
+      for (const group of data.groups ?? []) place(frames.get(group.id), group)
+      for (const n of data.boxes) place(controls.get(n.id), n)
+      for (const [j, e] of data.links.entries()) {
+        const d = route(e.points, kind === 'Ports' ? 18 : 0)
+        if (e.caption) {
+          lines[j].badge.style.left = e.caption.x + e.caption.width / 2 + 'px'
+          lines[j].badge.style.top = e.caption.y + e.caption.height / 2 + 'px'
+        }
+        lines[j].line.setAttribute('d', d)
+        lines[j].hit.setAttribute('d', d)
+      }
+    }
+    // Keep the next level readable. When labels run long, reserve the final
+    // slot for the exact number available at the next scale.
+    function fitParts() {
+      for (const peek of panel.querySelectorAll('.preview')) {
+        peek.querySelector('.more')?.remove()
+        const items = Array.from(peek.children)
+        for (const item of items) item.hidden = false
+        const extra = el('span', 'more')
+        let count = 0
+        for (const item of items.slice().reverse()) {
+          if (
+            peek.scrollHeight <= peek.clientHeight + 1 &&
+            peek.scrollWidth <= peek.clientWidth + 1
+          )
+            break
+          item.hidden = true
+          extra.textContent = '+' + ++count
+          if (count === 1) peek.append(extra)
+        }
+      }
+    }
+    function setFocus(active, portal) {
+      panel.classList.toggle('focused', active)
+      panel.classList.toggle('outside', !!portal)
+      panel.inert = !active
+      const steps = active ? stepPairs(i) : []
+      const included = new Set(steps.flat())
+      panel.classList.toggle('has-steps', steps.length > 0)
+      for (const e of lines) {
+        const numbers = steps.flatMap(([a, b], j) => (e.from === a && e.to === b ? [j + 1] : []))
+        const used = !!numbers.length
+        e.line.classList.toggle('in-path', used)
+        e.badge.hidden = !used
+        e.badge.classList.remove('inspect')
+        if (used) {
+          e.badge.dataset.order = numbers.join(',')
+          e.badge.replaceChildren(numberMark(numbers.join(', ')), el('span', 'step-title', e.label))
+        } else delete e.badge.dataset.order
+      }
+      for (const [id, b] of controls) {
+        b.classList.toggle('in-path', included.has(id))
+        if (!b.dataset.open) b.setAttribute('aria-pressed', String(active && state.selected === id))
+        b.classList.toggle('enclosing', portal?.id === id)
+        b.classList.toggle(
+          'within-host',
+          !!portal && !!data?.groups?.find((g) => g.id === portal.id)?.members.includes(id),
+        )
+      }
+      for (const [id, f] of frames) f.classList.toggle('enclosing', portal?.id === id)
+      light()
+    }
+    return {
+      i,
+      panel,
+      controls,
+      frames,
+      resize,
+      fitParts,
+      setFocus,
+      get data() {
+        return data
+      },
+    }
+  }
+
+  function scene(m) {
+    const kind = m.dataset.map
+    const stage = el('div', 'overview')
+    stage.setAttribute('aria-label', 'Architecture canvas')
+    const planes = views.map((_, i) => sheet(i, kind))
+    for (const p of planes) stage.append(p.panel)
+    const announcement = el('span', 'sr-only')
+    announcement.setAttribute('aria-live', 'polite')
+    const traces = sequenceList(m)
+    m.replaceChildren(header(), stage, announcement)
+    if (sequences.length) m.append(traces.footer)
+    const boxes = new Map()
+    let width = 0,
+      height = 0,
+      camera,
+      animation,
+      drag,
+      ignoreClick = false
+    const fit = (rect, gap) => Math.min((width - gap * 2) / rect.w, (height - gap * 2) / rect.h)
+    function aim(i) {
+      const rect = boxes.get(i)
+      const gap =
+        i === -1 ? 28 : parents.has(i) ? Math.min(70, width * 0.065) : Math.min(43, width * 0.04)
+      const s = Math.min(fit(rect, gap), 1.23 / rect.k)
+      return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, s }
+    }
+    const project = (point) => ({
+      x: camera.x + (point.x - width / 2) / camera.s,
+      y: camera.y + (point.y - height / 2) / camera.s,
+    })
+    function place() {
+      const target = state.view
+      const path = lineage(target)
+      const outer = path.at(-2)
+      for (const p of planes) {
+        const r = boxes.get(p.i)
+        const x = width / 2 + (r.x - camera.x) * camera.s
+        const y = height / 2 + (r.y - camera.y) * camera.s
+        const k = r.k * camera.s
+        const visible = x < width && y < height && x + r.w * camera.s > 0 && y + r.h * camera.s > 0
+        // The full graph stays mounted. Cull subpixel details, distant
+        // ancestors, and inactive copies beneath their semantic preview.
+        const current = p.i === target
+        const context = p.i === outer
+        const onBoard = !parents.has(p.i)
+        const near =
+          visible &&
+          (current || context || (onBoard && k < 2.6) || (path.includes(p.i) && k < 1.45))
+        p.panel.classList.toggle('offstage', !near)
+        if (!near) continue
+        p.panel.style.zIndex = current ? 3 : context ? 1 : 0
+        p.panel.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'
+      }
+    }
+    function stop() {
+      cancelAnimationFrame(animation)
+      animation = undefined
+      delete stage.dataset.moving
+    }
+    function focus(instant) {
+      stop()
+      const goal = aim(state.view)
+      if (!camera || instant || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        camera = goal
+        place()
+        return
+      }
+      const start = camera
+      const delta = Math.hypot(start.x - goal.x, start.y - goal.y)
+      // Ease in log scale around the point under the cursor's destination.
+      // For jumps between distant branches, pull out far enough to see both.
+      const wide = Math.min(start.s, goal.s, width / (delta * 1.3 || 1))
+      const at = performance.now()
+      const zoom = Math.log(goal.s / start.s)
+      const away = Math.log(Math.min(start.s, goal.s) / wide)
+      const duration = Math.min(690, 280 + 52 * Math.abs(zoom) + 90 * away)
+      stage.dataset.moving = 'true'
+      function tick(t) {
+        const q = Math.max(0, Math.min(1, (t - at) / duration))
+        const ease = q * q * (3 - 2 * q)
+        const factor = Math.exp(zoom * ease)
+        const s = start.s * factor * Math.exp(-4 * away * ease * (1 - ease))
+        const mix = Math.abs(zoom) < 0.001 ? ease : (1 - 1 / factor) / (1 - start.s / goal.s)
+        camera = { x: start.x + (goal.x - start.x) * mix, y: start.y + (goal.y - start.y) * mix, s }
+        if (q === 1) {
+          camera = goal
+          stop()
+        }
+        place()
+        if (q < 1) animation = requestAnimationFrame(tick)
+      }
+      tick(at)
+    }
+    function arrange() {
+      const w = stage.clientWidth,
+        h = stage.clientHeight
+      if (w < 1 || h < 1 || (width === w && height === h)) return
+      width = w
+      height = h
+      // Choose direction by usable scale, keeping it fixed across focus changes.
+      for (const p of planes) {
+        const { Ports, Circuit } = views[p.i].layout
+        const score = (d) =>
+          Math.min((width - 80) / (d.width + 30), (height - 80) / (d.height + 62))
+        p.resize(kind === 'Circuit' || score(Circuit) > score(Ports) * 1.07 ? Circuit : Ports)
+      }
+      const count = Math.ceil(Math.sqrt(roots.length))
+      const rect = (p) => ({ w: p.data.width + 28, h: p.data.height + 60 })
+      const cellW = Math.max(...roots.map((i) => rect(planes[i]).w)) + 75
+      const cellH = Math.max(...roots.map((i) => rect(planes[i]).h)) + 75
+      for (const [j, i] of roots.entries()) {
+        const { w, h } = rect(planes[i])
+        boxes.set(i, {
+          x: (j % count) * cellW + (cellW - w) / 2,
+          y: Math.floor(j / count) * cellH + (cellH - h) / 2,
+          w,
+          h,
+          k: 1,
+        })
+      }
+      boxes.set(-1, {
+        x: 0,
+        y: 0,
+        w: count * cellW,
+        h: Math.ceil(roots.length / count) * cellH,
+        k: 0.001,
+      })
+      for (const i of order) {
+        const parent = parents.get(i)
+        if (!parent) continue
+        const data = planes[parent.i].data
+        const host =
+          data.boxes.find((b) => b.id === parent.id) ?? data.groups.find((g) => g.id === parent.id)
+        const scene = boxes.get(parent.i)
+        const { w, h } = rect(planes[i])
+        const k = scene.k * Math.min((host.width - 10) / w, (host.height - 10) / h, 0.56)
+        boxes.set(i, {
+          x: scene.x + (14 + host.x + host.width / 2) * scene.k - (w * k) / 2,
+          y: scene.y + (46 + host.y + host.height / 2) * scene.k - (h * k) / 2,
+          w: w * k,
+          h: h * k,
+          k,
+        })
+      }
+      for (const p of planes) p.fitParts()
+      focus(true)
+    }
+    function update(prev) {
+      if (prev?.view !== state.view || prev?.sequence !== state.sequence) traces.update()
+      if (prev?.view !== state.view) {
+        m.firstElementChild.replaceWith(header())
+        announcement.textContent = name(state.view)
+      }
+      stage.classList.toggle('all', state.view === -1)
+      const parent = parents.get(state.view)
+      for (const p of planes) p.setFocus(p.i === state.view, parent?.i === p.i ? parent : null)
+      if (width && (prev?.view !== state.view || prev?.selected === state.selected)) focus(!prev)
+      if (!prev || !width || !keyboardMode || prev.sequence !== state.sequence) return
+      const p = planes[state.view]
+      const reverse = prev.view === state.view ? prev.selected : undefined
+      const b =
+        p?.controls.get(state.selected ?? reverse) ||
+        [...(p?.panel.querySelectorAll('[data-open]') ?? [])].find(
+          (el) => el.dataset.open === name(prev.view),
+        ) ||
+        m.querySelector('nav strong,.perspectives [aria-pressed=true]') ||
+        m.querySelector('nav button')
+      const target = b?.matches('button')
+        ? b
+        : (p?.panel.querySelector('button') ?? m.querySelector('nav button'))
+      target?.focus({ preventScroll: true })
+    }
+    function point(e) {
+      const b = stage.getBoundingClientRect()
+      return { x: e.clientX - b.left, y: e.clientY - b.top }
+    }
+    const contains = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
+    stage.addEventListener(
+      'click',
+      (e) => {
+        if (ignoreClick && e.detail) {
+          ignoreClick = false
+          e.stopPropagation()
+          e.preventDefault()
+          return
+        }
+        if (e.target.closest('button,.wire-hit,.expandable,.step-badge')) return
+        const at = project(point(e))
+        const other = roots.find((i) => i !== state.view && contains(boxes.get(i), at))
+        if (other != null && !lineage(state.view).includes(other)) return go(other)
+        if (state.selected !== null) return move({ ...state, selected: null }, false)
+        if (state.view === -1) return
+        const parent = parents.get(state.view)
+        if (parent) return go(parent.i)
+        if (!contains(boxes.get(state.view), at) && roots.length > 1) return go(-1)
+        focus(false)
+      },
+      true,
+    )
+    if (standalone) {
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !e.isPrimary) return
+        ignoreClick = false
+        drag = { x: e.clientX, y: e.clientY, id: e.pointerId, camera }
+      })
+      stage.addEventListener('pointermove', (e) => {
+        if (!drag || drag.id !== e.pointerId) return
+        const dx = e.clientX - drag.x,
+          dy = e.clientY - drag.y
+        if (!ignoreClick && Math.hypot(dx, dy) < 5) return
+        if (!ignoreClick) {
+          stop()
+          stage.setPointerCapture(e.pointerId)
+          ignoreClick = true
+          stage.classList.add('dragging')
+        }
+        camera = { x: drag.camera.x - dx / camera.s, y: drag.camera.y - dy / camera.s, s: camera.s }
+        place()
+      })
+      const endDrag = () => {
+        drag = undefined
+        stage.classList.remove('dragging')
+      }
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        stage.addEventListener(t, endDrag)
+      stage.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault()
+          stop()
+          const pt = point(e),
+            fixed = project(pt)
+          const amount = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1)
+          const s = Math.min(
+            aim(state.view).s * 3.2,
+            Math.max(aim(-1).s * 0.85, camera.s * Math.exp(-amount * (e.ctrlKey ? 0.01 : 0.002))),
+          )
+          camera = { x: fixed.x - (pt.x - width / 2) / s, y: fixed.y - (pt.y - height / 2) / s, s }
+          place()
+        },
+        { passive: false },
+      )
+    }
+    new ResizeObserver(arrange).observe(stage)
+    arrange()
+    return { update, arrange, planes }
+  }
+  function draw(prev) {
+    if (standalone) document.title = name(state.view) + (state.view >= 0 ? ' · ' + graph.name : '')
+    for (const s of scenes) s.update(prev)
+  }
+  ;(standalone ? document : root).addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      up()
+    }
+  })
+  if (standalone)
+    window.addEventListener('hashchange', () => {
+      stack = []
+      move(fromHash(), false)
+    })
+  restore(window.openai?.widgetState)
+  scenes = surfaces.map(scene)
+  draw()
+  document.fonts?.ready.then(() => scenes.forEach((s) => s.planes.forEach((p) => p.fitParts())))
+  window.addEventListener('openai:set_globals', (event) => {
+    const snapshot = event.detail?.globals?.widgetState
+    if (snapshot?.privateContent?.key !== root.id) return
+    restore(snapshot)
+    draw()
+  })
+})()
