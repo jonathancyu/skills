@@ -79,11 +79,20 @@ test.each([
   withDefinition(definition, (path) => expect(() => readDefinition(path)).toThrow(message))
 })
 
-test('rejects link objects owned by another scope', () => {
+test('the compiler rejects identically shaped links from another scope', () => {
   withDefinition(
     map.replace('steps(root, root.links.save)', 'steps(root, detail.links.save)'),
     (path) =>
-      expect(() => readDefinition(path)).toThrow('Sequence step must use a named link from Root'),
+      expect(() => readDefinition(path)).toThrow(
+        /Type '"Detail"' is not assignable to type '"Root"'/,
+      ),
+  )
+})
+
+test('a sequence may have only one path in the same scope', () => {
+  withDefinition(
+    map.replace('steps(detail, detail.links.save)', 'steps(root, root.links.save)'),
+    (path) => expect(() => readDefinition(path)).toThrow('Use one path per scope in Edit'),
   )
 })
 

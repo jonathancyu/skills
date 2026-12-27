@@ -26,18 +26,25 @@ interface Scope {
 
 type NodeId<Nodes> = Extract<keyof Nodes, string>
 
+// Preserve the declaring scope even when two links have identical endpoints.
+declare const owner: unique symbol
+type OwnedLinks<Name, Links> = {
+  [Key in keyof Links]: Links[Key] & { readonly [owner]: Name }
+}
+
 export function scope<
+  Name extends string,
   Nodes extends Scope['nodes'],
   Links extends Record<string, Link<NoInfer<NodeId<Nodes>>>>,
 >(
-  name: string,
+  name: Name,
   definition: {
     nodes: Nodes
     groups?: Record<string, Component & { members: NoInfer<NodeId<Nodes>>[] }>
     links: Links
   },
 ) {
-  return { name, ...definition }
+  return { ...definition, name, links: definition.links as OwnedLinks<Name, Links> }
 }
 
 interface Steps {
