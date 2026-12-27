@@ -3,6 +3,7 @@ import {
   scope,
   sequence,
   steps,
+  substeps,
 } from '../../skills/visualize-architecture/scripts/model.ts'
 
 const system = scope('System', {
@@ -26,6 +27,18 @@ const system = scope('System', {
       icon: 'event',
       at: 'src/notebook.ts::class ChangeFeed',
     },
+    badge: {
+      label: 'Revision badge',
+      note: 'Shows the latest saved revision.',
+      icon: 'browser',
+      at: 'src/notebook.ts::const badge =',
+    },
+    history: {
+      label: 'History',
+      note: 'Keeps the sequence of published revisions.',
+      icon: 'store',
+      at: 'src/notebook.ts::const history:',
+    },
     conflicts: {
       label: 'Conflict banner',
       note: 'Keeps the unsaved draft for review.',
@@ -47,6 +60,20 @@ const system = scope('System', {
       via: 'src/notebook.ts::this.feed.publish(revision)',
       label: 'Publish',
       description: 'After saving the edit, the service publishes the new revision number.',
+    },
+    showBadge: {
+      from: 'feed',
+      to: 'badge',
+      via: ['src/notebook.ts::listener(revision)', 'src/notebook.ts::badge.revision = revision'],
+      label: 'Show latest',
+      description: 'The first listener replaces the previous badge number.',
+    },
+    logRevision: {
+      from: 'feed',
+      to: 'history',
+      via: ['src/notebook.ts::listener(revision)', 'src/notebook.ts::history.push(revision)'],
+      label: 'Log revision',
+      description: 'The second listener adds the revision to the end of the history.',
     },
     conflict: {
       from: 'documents',
@@ -109,7 +136,11 @@ export default architecture(
   [
     sequence(
       'Publish an edit',
-      steps(system, system.links.submit, system.links.publish),
+      steps(
+        system,
+        system.links.submit,
+        substeps(system.links.publish, system.links.showBadge, system.links.logRevision),
+      ),
       steps(documents, documents.links.check, documents.links.append),
     ),
     sequence(

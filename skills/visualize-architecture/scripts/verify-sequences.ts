@@ -1,3 +1,4 @@
+import type { SequenceStep } from './model.ts'
 import type { Page } from 'playwright-core'
 import { resolve } from 'node:path'
 
@@ -12,7 +13,7 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
     return (graph.sequences ?? []) as {
       name: string
       focus: string
-      paths: Record<string, [string, string][]>
+      paths: Record<string, SequenceStep[]>
     }[]
   })
   const menu = page.locator('.sequence-menu [data-sequence]')
@@ -61,7 +62,19 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
       await settle()
       const before = await geometry()
       const issues = await page.evaluate(
-        ({ name, pairs }) => {
+        ({ name, groups }) => {
+          const pairs = groups.flatMap(([a, b, children = []], j) => {
+            const id = String(j + 1)
+            return [
+              { from: a, to: b, label: id, parent: undefined as string | undefined },
+              ...children.map(([from, to], k) => {
+                let suffix = ''
+                for (let x = k + 1; x > 0; x = Math.floor((x - 1) / 26))
+                  suffix = String.fromCharCode(97 + ((x - 1) % 26)) + suffix
+                return { from, to, label: id + suffix, parent: id }
+              }),
+            ]
+          })
           const issues: string[] = []
           const graph = JSON.parse(
             document.querySelector('script[type="application/json"]')!.textContent!,
@@ -76,15 +89,14 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
             ...panel.querySelectorAll<HTMLElement>('[data-symbol],.owner-name,.owner-role'),
           ]
           const protectedRects = boxes.map((n) => n.getBoundingClientRect())
-          const unique = new Set(pairs.map((p) => JSON.stringify(p)))
+          const unique = new Set(pairs.map((p) => JSON.stringify([p.from, p.to])))
           if (
             items.length !== pairs.length ||
             badges.length !== unique.size ||
             paths.length !== unique.size
           )
             issues.push('Step, edge or badge count differs from definition')
-          for (const [k, [from, to]] of pairs.entries()) {
-            const label = String(k + 1)
+          for (const [k, { from, to, label, parent }] of pairs.entries()) {
             const e = links.find((l: any) => l.from === from && l.to === to)
             const path = paths.find((p) => p.dataset.from === from && p.dataset.to === to)
             const b = badges.find((b) => b.dataset.order?.split(',').includes(label))
@@ -97,6 +109,7 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
               b.querySelector('.step-title')?.textContent !== e.label ||
               !b.querySelector('.order')?.textContent?.split(', ').includes(label) ||
               item?.dataset.step !== label ||
+              item.parentElement?.closest<HTMLElement>('.step')?.dataset.step !== parent ||
               item.querySelector('.step-title')?.textContent !== e.label ||
               item.querySelector('.explanation')?.textContent !== e.description ||
               item.querySelector('.order')?.textContent !== label ||
@@ -128,7 +141,7 @@ export async function checkRoutes(page: Page, width: number, shots?: string) {
             issues.push('Sequence overflows page')
           return issues
         },
-        { name, pairs: sequence.paths[name] },
+        { name, groups: sequence.paths[name] },
       )
       failures.push(
         ...issues.map((problem) => sequence.name + ' / ' + name + ' at ' + width + ': ' + problem),

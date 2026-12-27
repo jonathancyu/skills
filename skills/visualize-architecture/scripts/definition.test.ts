@@ -6,7 +6,7 @@ import { readDefinition } from './definition.ts'
 
 const model = JSON.stringify(resolve(import.meta.dir, 'model.ts'))
 const map = `
-import { architecture, scope, sequence, steps } from ${model}
+import { architecture, scope, sequence, steps, substeps } from ${model}
 const root = scope('Root', {
   nodes: {
     editor: { label: 'Editor', note: 'Edits recipes', at: 'editor.ts:1', open: 'Detail' },
@@ -117,4 +117,27 @@ test.each([
   ],
 ])('requires a title and description on each sequence link', (text, pattern) => {
   withDefinition(text, (path) => expect(() => readDefinition(path)).toThrow(pattern))
+})
+
+test('groups titled links from the same scope and checks each child', () => {
+  const example = map
+    .replace(
+      'links: { save:',
+      "links: { refresh: {from: 'server', to: 'editor', label: 'Refresh', description: 'Updates the editor.', via: 'server.ts:1'}, save:",
+    )
+    .replace(
+      'steps(root, root.links.save)',
+      'steps(root, substeps(root.links.save, root.links.refresh))',
+    )
+  withDefinition(example, (path) =>
+    expect(readDefinition(path).sequences?.[0].paths.Root).toEqual([
+      ['editor', 'server', [['server', 'editor']]],
+    ]),
+  )
+  withDefinition(example.replace('root.links.refresh', 'detail.links.save'), (path) =>
+    expect(() => readDefinition(path)).toThrow(/Detail/),
+  )
+  withDefinition(example.replace(', root.links.refresh', ''), (path) =>
+    expect(() => readDefinition(path)).toThrow(/at least 2 arguments/),
+  )
 })

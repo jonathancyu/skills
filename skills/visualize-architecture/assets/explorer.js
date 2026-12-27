@@ -156,10 +156,16 @@
     if (state.view !== 0) move({ view: parents.get(state.view)?.i ?? 0, selected: null }, false)
     else move({ view: 0, selected: null }, false)
   }
+  const letters = (i) =>
+    (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26))
   function stepPairs(i = state.view) {
     const route = sequences[state.sequence]
     const key = name(i)
-    return route && Object.hasOwn(route.paths, key) ? route.paths[key] : []
+    if (!route || !Object.hasOwn(route.paths, key)) return []
+    return route.paths[key].flatMap(([a, b, children = []], j) => {
+      const id = String(j + 1)
+      return [[a, b, id], ...children.map(([x, y], k) => [x, y, id + letters(k), id])]
+    })
   }
   function chooseSequence(sequence) {
     if (sequence === state.sequence)
@@ -193,9 +199,8 @@
       const active = sequences[state.sequence]
       const pairs = stepPairs()
       const view = active && !pairs.length ? index.get(active.focus) : state.view
-      const edges = stepPairs(view).map(([a, b]) =>
-        views[view].layout.Ports.links.find((e) => e.from === a && e.to === b),
-      )
+      const steps = stepPairs(view)
+      const links = views[view].layout.Ports.links
       const exit = menu.querySelector('.locate')
       exit?.remove()
       if (active && !pairs.length) {
@@ -206,21 +211,34 @@
       list.replaceChildren()
       list.hidden = !active
       list.setAttribute('aria-label', active ? active.name + ' · ' + name(view) : 'Sequence steps')
-      for (const [j, edge] of edges.entries()) {
+      let parent, children
+      for (const [a, b, id, under] of steps) {
+        const edge = links.find((e) => e.from === a && e.to === b)
         const item = el('li', 'step')
         const heading = el('strong', 'step-name')
-        heading.append(numberMark(j + 1), el('span', 'step-title', edge.label))
+        heading.append(numberMark(id), el('span', 'step-title', edge.label))
         item.append(heading, el('span', 'explanation', edge.description))
-        item.dataset.step = String(j + 1)
+        item.dataset.step = id
+        item.setAttribute('aria-label', id + '. ' + edge.label + '. ' + edge.description)
         const highlight = (on) => {
           const target = [...m.querySelectorAll('.focused [data-order]')].find((b) =>
-            b.dataset.order.split(',').includes(String(j + 1)),
+            b.dataset.order.split(',').includes(id),
           )
           target?.classList.toggle('inspect', on)
         }
-        item.onpointerenter = () => highlight(true)
+        item.onpointerover = (event) => highlight(event.target.closest('.step') === item)
         item.onpointerleave = () => highlight(false)
-        list.append(item)
+        if (under) {
+          if (!children) {
+            children = el('ol', 'substeps')
+            parent.append(children)
+          }
+          children.append(item)
+        } else {
+          list.append(item)
+          parent = item
+          children = undefined
+        }
       }
       m.classList.toggle('tracing', !!active)
     }
@@ -577,10 +595,10 @@
       panel.classList.toggle('outside', !!portal)
       panel.inert = !active
       const steps = active ? stepPairs(i) : []
-      const included = new Set(steps.flat())
+      const included = new Set(steps.flatMap(([a, b]) => [a, b]))
       panel.classList.toggle('has-steps', steps.length > 0)
       for (const e of lines) {
-        const numbers = steps.flatMap(([a, b], j) => (e.from === a && e.to === b ? [j + 1] : []))
+        const numbers = steps.flatMap(([a, b, id]) => (e.from === a && e.to === b ? [id] : []))
         const used = !!numbers.length
         e.line.classList.toggle('in-path', used)
         e.badge.hidden = !used

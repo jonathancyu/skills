@@ -2,10 +2,10 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, extname, resolve } from 'node:path'
 import ts from 'typescript'
 import type { MapInput } from './map.ts'
-import { architecture, scope, sequence, steps } from './model.ts'
+import { architecture, scope, sequence, steps, substeps } from './model.ts'
 
 const modelPath = realpathSync(resolve(import.meta.dir, 'model.ts'))
-const model = { architecture, scope, sequence, steps }
+const model = { architecture, scope, sequence, steps, substeps }
 type AuthoringFunction = keyof typeof model
 
 function typecheck(path: string, source: ts.SourceFile) {

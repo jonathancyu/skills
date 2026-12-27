@@ -42,12 +42,15 @@ The agent reads the source, chooses useful boundaries and writes a small [TypeSc
 
 ```ts
 sequence('Publish an edit',
-  steps(system, system.links.submit, system.links.publish),
+  steps(system,
+    system.links.submit,
+    substeps(system.links.publish, system.links.showBadge, system.links.logRevision),
+  ),
   steps(documents, documents.links.check, documents.links.append),
 )
 ```
 
-The first path sets the initial focus. The second describes the same operation inside the document service. Each arrow gets a number and a short `label`. The list below repeats both and adds the `description`.
+The first path sets the initial focus. In this example the publish step is `2`, with individual subscribers `2a` and `2b`. The second path describes the same operation inside the document service. Each arrow gets a number and a short `label`. The list below repeats both and adds the `description`.
 
 The generator checks types and reads a restricted set of TypeScript declarations. It checks source anchors and graph references, uses ELK for layout, then writes a standalone HTML file with SVG connections. Rebuilding the same definition with the same inputs is repeatable. Choosing what matters and verifying that a source line supports an arrow still require judgment.
 

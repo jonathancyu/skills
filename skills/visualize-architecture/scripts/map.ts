@@ -1,3 +1,4 @@
+import type { SequenceStep } from './model.ts'
 import { readFileSync, statSync } from 'node:fs'
 import { sourcePath } from './catalog.ts'
 import { layoutView, type ViewEdge, type ViewNode, type ViewGroup } from './overview.ts'
@@ -36,7 +37,7 @@ export interface MapInput {
 interface Sequence {
   name: string
   focus: string
-  paths: Record<string, [string, string][]>
+  paths: Record<string, SequenceStep[]>
 }
 
 function checkSequences(input: MapInput, byName: Map<string, Diagram>) {
@@ -55,31 +56,27 @@ function checkSequences(input: MapInput, byName: Map<string, Diagram>) {
       const view = byName.get(key)
       if (!view || !Array.isArray(steps) || !steps.length)
         throw new Error('Expected steps in ' + label + ' / ' + key)
-      for (const [j, step] of steps.entries()) {
+      const validate = (pair: [string, string], context: string) => {
         const edge =
-          Array.isArray(step) &&
-          step.length === 2 &&
-          view.links.find((e) => e.from === step[0] && e.to === step[1])
-        if (!edge)
-          throw new Error(
-            'Sequence ' +
-              label +
-              ' / ' +
-              key +
-              ' step ' +
-              (j + 1) +
-              ' must reference an existing directed edge',
-          )
+          Array.isArray(pair) &&
+          pair.length === 2 &&
+          view.links.find((e) => e.from === pair[0] && e.to === pair[1])
+        if (!edge) throw new Error(context + ' must reference an existing directed edge')
         if (!edge.label?.trim() || !edge.description?.trim())
-          throw new Error(
-            'Sequence ' +
-              label +
-              ' / ' +
-              key +
-              ' step ' +
-              (j + 1) +
-              ' needs a concise edge label and description',
-          )
+          throw new Error(context + ' needs a concise edge label and description')
+      }
+      for (const [j, step] of steps.entries()) {
+        const context = 'Sequence ' + label + ' / ' + key + ' step ' + (j + 1)
+        if (!Array.isArray(step) || step.length < 2 || step.length > 3)
+          throw new Error(context + ' must reference an existing directed edge')
+        validate([step[0], step[1]], context)
+        if (step.length === 3) {
+          const children = step[2]
+          if (!Array.isArray(children) || !children.length)
+            throw new Error(context + ' has empty substeps')
+          for (const [i, child] of children.entries())
+            validate(child, context + ' substep ' + (i + 1))
+        }
       }
     }
   }

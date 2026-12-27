@@ -660,6 +660,19 @@
     margin: 13px 0 0;
     list-style: none;
   }
+  & .substeps {
+    display: grid;
+    gap: 12px;
+    list-style: none;
+    border-left: 1px solid var(--edge);
+    margin: 11px 0 0 9px;
+    padding: 0 0 0 13px;
+  }
+  & .substeps .order {
+    color: var(--accent-ink);
+    background: var(--accent-wash);
+    min-width: 24px;
+  }
   & .step-name,
   & .step-badge:not([hidden]) {
     font:

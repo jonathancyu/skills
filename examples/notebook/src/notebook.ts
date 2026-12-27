@@ -54,3 +54,16 @@ export class ConflictBanner {
     this.draft = text
   }
 }
+
+export function createNotebook() {
+  const feed = new ChangeFeed()
+  const conflicts = new ConflictBanner()
+  const badge = { revision: 0 }
+  const history: number[] = []
+  feed.subscribe((revision) => {
+    badge.revision = revision
+  })
+  feed.subscribe((revision) => history.push(revision))
+
+  return { editor: new Editor(new DocumentService(feed, conflicts)), conflicts, badge, history }
+}

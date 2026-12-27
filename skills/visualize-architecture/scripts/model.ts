@@ -47,30 +47,40 @@ export function scope<
   return { ...definition, name, links: definition.links as OwnedLinks<Name, Links> }
 }
 
+type Arrow = [from: string, to: string]
+export type SequenceStep = [from: string, to: string, children?: Arrow[]]
 interface Steps {
   scope: Scope
-  path: [string, string][]
+  path: SequenceStep[]
 }
 
-type TitledStep<S extends Scope> = NoInfer<S['links'][keyof S['links']]> & {
-  label: string
-  description: string
+type TitledLink = Link & { label: string; description: string }
+type Group<T> = [T, T, ...T[]]
+type Step<T> = T | Group<T>
+
+/** The first link gets a number. The others are its lettered substeps. */
+export function substeps<T extends Group<TitledLink>>(...links: T): T {
+  return links
 }
 
+type ScopeStep<S extends Scope> = Step<TitledLink & NoInfer<S['links'][keyof S['links']]>>
 export function steps<S extends Scope>(
   diagram: S,
-  ...edges: [TitledStep<S>, ...TitledStep<S>[]]
+  ...steps: [ScopeStep<S>, ...ScopeStep<S>[]]
 ): Steps {
   const links = new Set(Object.values(diagram.links))
+  function arrow(edge: TitledLink): Arrow {
+    if (!links.has(edge))
+      throw new Error('Sequence step must use a named link from ' + diagram.name)
+    if (!edge.label?.trim() || !edge.description?.trim())
+      throw new Error('Add a label and description to each sequence link in ' + diagram.name)
+    return [edge.from, edge.to]
+  }
   return {
     scope: diagram,
-    path: edges.map((edge) => {
-      if (!links.has(edge))
-        throw new Error('Sequence step must use a named link from ' + diagram.name)
-      if (!edge.label?.trim() || !edge.description?.trim())
-        throw new Error('Add a label and description to each sequence link in ' + diagram.name)
-      return [edge.from, edge.to]
-    }),
+    path: steps.map((step) =>
+      Array.isArray(step) ? [...arrow(step[0]), step.slice(1).map(arrow)] : arrow(step),
+    ),
   }
 }
 

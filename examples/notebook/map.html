@@ -30,12 +30,12 @@
   </style>
 </head>
 <body data-architecture-page>
-<div id="arch-3s8w5uuj4vato">
+<div id="arch-1cg9f8nj7gsod">
 <section data-map="Ports" aria-label="Ports"></section>
 
-<script type="application/json" id="arch-3s8w5uuj4vato-data">{"name":"Notebook","views":[{"name":"System","detail":false,"layout":{"Ports":{"width":993,"height":228,"boxes":[{"id":"editor","name":"Editor","note":"Submits text with its base revision.","icon":"browser","locations":["src/notebook.ts:4"],"x":16,"y":72,"width":210,"height":84},{"id":"documents","name":"Document service","note":"Accepts edits to the current version.","icon":"class","open":"Document service","locations":["src/notebook.ts:12"],"x":351,"y":26.499999999999996,"width":240,"height":175},{"id":"feed","name":"Change feed","note":"Sends revision numbers to subscribers.","icon":"event","locations":["src/notebook.ts:38"],"x":767,"y":18,"width":210,"height":84},{"id":"conflicts","name":"Conflict banner","note":"Keeps the unsaved draft for review.","icon":"browser","locations":["src/notebook.ts:51"],"x":767,"y":126,"width":210,"height":84}],"groups":[],"links":[{"from":"editor","to":"documents","kind":"declared","locations":["src/notebook.ts:8"],"label":"Submit","description":"The editor sends the text and the revision it was based on.","caption":{"x":245,"y":99.5,"width":87,"height":28},"points":[[226,114],[351,114]]},{"from":"documents","to":"feed","kind":"declared","locations":["src/notebook.ts:26"],"label":"Publish","description":"After saving the edit, the service publishes the new revision number.","caption":{"x":642,"y":45.5,"width":95,"height":28},"points":[[591,84.83333333333333],[611,84.83333333333333],[611,60],[767,60]]},{"from":"documents","to":"conflicts","kind":"declared","locations":["src/notebook.ts:22"],"label":"Keep draft","description":"If the revision is stale, the banner keeps the text and the service skips the write.","caption":{"x":631,"y":153.5,"width":117,"height":28},"points":[[591,143.16666666666669],[611,143.16666666666666],[611,168],[767,168]]}]},"Circuit":{"width":478,"height":532,"boxes":[{"id":"editor","name":"Editor","note":"Submits text with its base revision.","icon":"browser","locations":["src/notebook.ts:4"],"x":134,"y":18,"width":210,"height":84},{"id":"documents","name":"Document service","note":"Accepts edits to the current version.","icon":"class","open":"Document service","locations":["src/notebook.ts:12"],"x":119,"y":168,"width":240,"height":175},{"id":"feed","name":"Change feed","note":"Sends revision numbers to subscribers.","icon":"event","locations":["src/notebook.ts:38"],"x":16,"y":430,"width":210,"height":84},{"id":"conflicts","name":"Conflict banner","note":"Keeps the unsaved draft for review.","icon":"browser","locations":["src/notebook.ts:51"],"x":252,"y":430,"width":210,"height":84}],"groups":[],"links":[{"from":"editor","to":"documents","kind":"declared","locations":["src/notebook.ts:8"],"label":"Submit","description":"The editor sends the text and the revision it was based on.","caption":{"x":195.5,"y":121,"width":87,"height":28},"points":[[239,102],[239,168]]},{"from":"documents","to":"feed","kind":"declared","locations":["src/notebook.ts:26"],"label":"Publish","description":"After saving the edit, the service publishes the new revision number.","caption":{"x":73.5,"y":383,"width":95,"height":28},"points":[[199,343],[199,363],[121,363],[121,430]]},{"from":"documents","to":"conflicts","kind":"declared","locations":["src/notebook.ts:22"],"label":"Keep draft","description":"If the revision is stale, the banner keeps the text and the service skips the write.","caption":{"x":298.5,"y":383,"width":117,"height":28},"points":[[279,343],[279,363],[357,363],[357,430]]}]}}},{"name":"Document service","detail":true,"layout":{"Ports":{"width":626,"height":293,"boxes":[{"id":"save","name":"save()","note":"Chooses whether to store the edit.","locations":["src/notebook.ts:20"],"x":36,"y":82,"width":210,"height":84},{"id":"check","name":"isCurrent()","note":"Compares base and latest revisions.","locations":["src/notebook.ts:29"],"x":380,"y":68,"width":210,"height":84},{"id":"append","name":"append()","note":"Stores text and returns its revision.","locations":["src/notebook.ts:33"],"x":380,"y":171,"width":210,"height":84}],"groups":[{"id":"documentService","name":"DocumentService","locations":["src/notebook.ts:12"],"members":["save","check","append"],"x":16,"y":18,"width":594,"height":257}],"links":[{"from":"save","to":"check","kind":"declared","locations":["src/notebook.ts:21"],"label":"Compare","description":"The service checks the proposed base revision against the length of its history.","caption":{"x":266,"y":95.5,"width":95,"height":28},"points":[[246,110],[380,110]]},{"from":"save","to":"append","kind":"declared","locations":["src/notebook.ts:25"],"label":"Append","description":"A match lets the service add the text to its in-memory history.","caption":{"x":270,"y":198.5,"width":87,"height":28},"points":[[246,138],[256,138],[256,213],[380,213]]}]},"Circuit":{"width":511,"height":341,"boxes":[{"id":"save","name":"save()","note":"Chooses whether to store the edit.","locations":["src/notebook.ts:20"],"x":71,"y":68,"width":210,"height":84},{"id":"check","name":"isCurrent()","note":"Compares base and latest revisions.","locations":["src/notebook.ts:29"],"x":36,"y":219,"width":210,"height":84},{"id":"append","name":"append()","note":"Stores text and returns its revision.","locations":["src/notebook.ts:33"],"x":265,"y":219,"width":210,"height":84}],"groups":[{"id":"documentService","name":"DocumentService","locations":["src/notebook.ts:12"],"members":["save","check","append"],"x":16,"y":18,"width":479,"height":305}],"links":[{"from":"save","to":"check","kind":"declared","locations":["src/notebook.ts:21"],"label":"Compare","description":"The service checks the proposed base revision against the length of its history.","caption":{"x":93.5,"y":172,"width":95,"height":28},"points":[[141,152],[141,219]]},{"from":"save","to":"append","kind":"declared","locations":["src/notebook.ts:25"],"label":"Append","description":"A match lets the service add the text to its in-memory history.","caption":{"x":326.5,"y":172,"width":87,"height":28},"points":[[211,152],[211,162],[370,162],[370,219]]}]}}}],"sequences":[{"name":"Publish an edit","focus":"System","paths":{"System":[["editor","documents"],["documents","feed"]],"Document service":[["save","check"],["save","append"]]}},{"name":"Handle a stale edit","focus":"System","paths":{"System":[["editor","documents"],["documents","conflicts"]],"Document service":[["save","check"]]}}]}</script>
+<script type="application/json" id="arch-1cg9f8nj7gsod-data">{"name":"Notebook","views":[{"name":"System","detail":false,"layout":{"Ports":{"width":1394,"height":282,"boxes":[{"id":"editor","name":"Editor","note":"Submits text with its base revision.","icon":"browser","locations":["src/notebook.ts:4"],"x":16,"y":126,"width":210,"height":84},{"id":"documents","name":"Document service","note":"Accepts edits to the current version.","icon":"class","open":"Document service","locations":["src/notebook.ts:12"],"x":351,"y":80.5,"width":240,"height":175},{"id":"feed","name":"Change feed","note":"Sends revision numbers to subscribers.","icon":"event","locations":["src/notebook.ts:38"],"x":767,"y":72,"width":210,"height":84},{"id":"badge","name":"Revision badge","note":"Shows the latest saved revision.","icon":"browser","locations":["src/notebook.ts:61"],"x":1168,"y":18,"width":210,"height":84},{"id":"history","name":"History","note":"Keeps the sequence of published revisions.","icon":"store","locations":["src/notebook.ts:62"],"x":1168,"y":126,"width":210,"height":84},{"id":"conflicts","name":"Conflict banner","note":"Keeps the unsaved draft for review.","icon":"browser","locations":["src/notebook.ts:51"],"x":767,"y":180,"width":210,"height":84}],"groups":[],"links":[{"from":"editor","to":"documents","kind":"declared","locations":["src/notebook.ts:8"],"label":"Submit","description":"The editor sends the text and the revision it was based on.","caption":{"x":245,"y":153.5,"width":87,"height":28},"points":[[226,168],[351,168]]},{"from":"documents","to":"feed","kind":"declared","locations":["src/notebook.ts:26"],"label":"Publish","description":"After saving the edit, the service publishes the new revision number.","caption":{"x":642,"y":99.5,"width":95,"height":28},"points":[[591,138.83333333333334],[611,138.83333333333331],[611,114],[767,114]]},{"from":"feed","to":"badge","kind":"declared","locations":["src/notebook.ts:47","src/notebook.ts:64"],"label":"Show latest","description":"The first listener replaces the previous badge number.","caption":{"x":1020.5,"y":45.5,"width":125,"height":28},"points":[[977,100],[997,100],[997,60],[1168,60]]},{"from":"feed","to":"history","kind":"declared","locations":["src/notebook.ts:47","src/notebook.ts:66"],"label":"Log revision","description":"The second listener adds the revision to the end of the history.","caption":{"x":1017,"y":153.5,"width":132,"height":28},"points":[[977,128],[997,128],[997,168],[1168,168]]},{"from":"documents","to":"conflicts","kind":"declared","locations":["src/notebook.ts:22"],"label":"Keep draft","description":"If the revision is stale, the banner keeps the text and the service skips the write.","caption":{"x":631,"y":207.5,"width":117,"height":28},"points":[[591,197.16666666666669],[611,197.16666666666669],[611,222],[767,222]]}]},"Circuit":{"width":596,"height":703,"boxes":[{"id":"editor","name":"Editor","note":"Submits text with its base revision.","icon":"browser","locations":["src/notebook.ts:4"],"x":252,"y":18,"width":210,"height":84},{"id":"documents","name":"Document service","note":"Accepts edits to the current version.","icon":"class","open":"Document service","locations":["src/notebook.ts:12"],"x":237,"y":168,"width":240,"height":175},{"id":"feed","name":"Change feed","note":"Sends revision numbers to subscribers.","icon":"event","locations":["src/notebook.ts:38"],"x":134,"y":430,"width":210,"height":84},{"id":"badge","name":"Revision badge","note":"Shows the latest saved revision.","icon":"browser","locations":["src/notebook.ts:61"],"x":16,"y":601,"width":210,"height":84},{"id":"history","name":"History","note":"Keeps the sequence of published revisions.","icon":"store","locations":["src/notebook.ts:62"],"x":252,"y":601,"width":210,"height":84},{"id":"conflicts","name":"Conflict banner","note":"Keeps the unsaved draft for review.","icon":"browser","locations":["src/notebook.ts:51"],"x":370,"y":430,"width":210,"height":84}],"groups":[],"links":[{"from":"editor","to":"documents","kind":"declared","locations":["src/notebook.ts:8"],"label":"Submit","description":"The editor sends the text and the revision it was based on.","caption":{"x":313.5,"y":121,"width":87,"height":28},"points":[[357,102],[357,168]]},{"from":"documents","to":"feed","kind":"declared","locations":["src/notebook.ts:26"],"label":"Publish","description":"After saving the edit, the service publishes the new revision number.","caption":{"x":191.5,"y":383,"width":95,"height":28},"points":[[317,343],[317,363],[239,363],[239,430]]},{"from":"feed","to":"badge","kind":"declared","locations":["src/notebook.ts:47","src/notebook.ts:64"],"label":"Show latest","description":"The first listener replaces the previous badge number.","caption":{"x":58.5,"y":554,"width":125,"height":28},"points":[[204,514],[204,534],[121,534],[121,601]]},{"from":"feed","to":"history","kind":"declared","locations":["src/notebook.ts:47","src/notebook.ts:66"],"label":"Log revision","description":"The second listener adds the revision to the end of the history.","caption":{"x":291,"y":554,"width":132,"height":28},"points":[[274,514],[274,534],[357,534],[357,601]]},{"from":"documents","to":"conflicts","kind":"declared","locations":["src/notebook.ts:22"],"label":"Keep draft","description":"If the revision is stale, the banner keeps the text and the service skips the write.","caption":{"x":416.5,"y":383,"width":117,"height":28},"points":[[397,343],[397,363],[475,363],[475,430]]}]}}},{"name":"Document service","detail":true,"layout":{"Ports":{"width":626,"height":293,"boxes":[{"id":"save","name":"save()","note":"Chooses whether to store the edit.","locations":["src/notebook.ts:20"],"x":36,"y":82,"width":210,"height":84},{"id":"check","name":"isCurrent()","note":"Compares base and latest revisions.","locations":["src/notebook.ts:29"],"x":380,"y":68,"width":210,"height":84},{"id":"append","name":"append()","note":"Stores text and returns its revision.","locations":["src/notebook.ts:33"],"x":380,"y":171,"width":210,"height":84}],"groups":[{"id":"documentService","name":"DocumentService","locations":["src/notebook.ts:12"],"members":["save","check","append"],"x":16,"y":18,"width":594,"height":257}],"links":[{"from":"save","to":"check","kind":"declared","locations":["src/notebook.ts:21"],"label":"Compare","description":"The service checks the proposed base revision against the length of its history.","caption":{"x":266,"y":95.5,"width":95,"height":28},"points":[[246,110],[380,110]]},{"from":"save","to":"append","kind":"declared","locations":["src/notebook.ts:25"],"label":"Append","description":"A match lets the service add the text to its in-memory history.","caption":{"x":270,"y":198.5,"width":87,"height":28},"points":[[246,138],[256,138],[256,213],[380,213]]}]},"Circuit":{"width":511,"height":341,"boxes":[{"id":"save","name":"save()","note":"Chooses whether to store the edit.","locations":["src/notebook.ts:20"],"x":71,"y":68,"width":210,"height":84},{"id":"check","name":"isCurrent()","note":"Compares base and latest revisions.","locations":["src/notebook.ts:29"],"x":36,"y":219,"width":210,"height":84},{"id":"append","name":"append()","note":"Stores text and returns its revision.","locations":["src/notebook.ts:33"],"x":265,"y":219,"width":210,"height":84}],"groups":[{"id":"documentService","name":"DocumentService","locations":["src/notebook.ts:12"],"members":["save","check","append"],"x":16,"y":18,"width":479,"height":305}],"links":[{"from":"save","to":"check","kind":"declared","locations":["src/notebook.ts:21"],"label":"Compare","description":"The service checks the proposed base revision against the length of its history.","caption":{"x":93.5,"y":172,"width":95,"height":28},"points":[[141,152],[141,219]]},{"from":"save","to":"append","kind":"declared","locations":["src/notebook.ts:25"],"label":"Append","description":"A match lets the service add the text to its in-memory history.","caption":{"x":326.5,"y":172,"width":87,"height":28},"points":[[211,152],[211,162],[370,162],[370,219]]}]}}}],"sequences":[{"name":"Publish an edit","focus":"System","paths":{"System":[["editor","documents"],["documents","feed",[["feed","badge"],["feed","history"]]]],"Document service":[["save","check"],["save","append"]]}},{"name":"Handle a stale edit","focus":"System","paths":{"System":[["editor","documents"],["documents","conflicts"]],"Document service":[["save","check"]]}}]}</script>
 <style>
-[id='arch-3s8w5uuj4vato'] [data-map] {
+[id='arch-1cg9f8nj7gsod'] [data-map] {
   --paper: light-dark(#fbfcfe, #14161b);
   --ink: light-dark(#1c273b, #edeff8);
   --quiet: light-dark(#5a6a81, #aab6cd);
@@ -697,6 +697,19 @@
     margin: 13px 0 0;
     list-style: none;
   }
+  & .substeps {
+    display: grid;
+    gap: 12px;
+    list-style: none;
+    border-left: 1px solid var(--edge);
+    margin: 11px 0 0 9px;
+    padding: 0 0 0 13px;
+  }
+  & .substeps .order {
+    color: var(--accent-ink);
+    background: var(--accent-wash);
+    min-width: 24px;
+  }
   & .step-name,
   & .step-badge:not([hidden]) {
     font:
@@ -771,8 +784,8 @@
 </style>
 <script>
 ;(() => {
-  const root = document.getElementById('arch-3s8w5uuj4vato')
-  const graph = JSON.parse(document.getElementById('arch-3s8w5uuj4vato-data').textContent)
+  const root = document.getElementById('arch-1cg9f8nj7gsod')
+  const graph = JSON.parse(document.getElementById('arch-1cg9f8nj7gsod-data').textContent)
   const el = (tag, cls, text) => {
     const e = document.createElement(tag)
     if (cls) e.className = cls
@@ -928,10 +941,16 @@
     if (state.view !== 0) move({ view: parents.get(state.view)?.i ?? 0, selected: null }, false)
     else move({ view: 0, selected: null }, false)
   }
+  const letters = (i) =>
+    (i < 26 ? '' : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26))
   function stepPairs(i = state.view) {
     const route = sequences[state.sequence]
     const key = name(i)
-    return route && Object.hasOwn(route.paths, key) ? route.paths[key] : []
+    if (!route || !Object.hasOwn(route.paths, key)) return []
+    return route.paths[key].flatMap(([a, b, children = []], j) => {
+      const id = String(j + 1)
+      return [[a, b, id], ...children.map(([x, y], k) => [x, y, id + letters(k), id])]
+    })
   }
   function chooseSequence(sequence) {
     if (sequence === state.sequence)
@@ -965,9 +984,8 @@
       const active = sequences[state.sequence]
       const pairs = stepPairs()
       const view = active && !pairs.length ? index.get(active.focus) : state.view
-      const edges = stepPairs(view).map(([a, b]) =>
-        views[view].layout.Ports.links.find((e) => e.from === a && e.to === b),
-      )
+      const steps = stepPairs(view)
+      const links = views[view].layout.Ports.links
       const exit = menu.querySelector('.locate')
       exit?.remove()
       if (active && !pairs.length) {
@@ -978,21 +996,34 @@
       list.replaceChildren()
       list.hidden = !active
       list.setAttribute('aria-label', active ? active.name + ' · ' + name(view) : 'Sequence steps')
-      for (const [j, edge] of edges.entries()) {
+      let parent, children
+      for (const [a, b, id, under] of steps) {
+        const edge = links.find((e) => e.from === a && e.to === b)
         const item = el('li', 'step')
         const heading = el('strong', 'step-name')
-        heading.append(numberMark(j + 1), el('span', 'step-title', edge.label))
+        heading.append(numberMark(id), el('span', 'step-title', edge.label))
         item.append(heading, el('span', 'explanation', edge.description))
-        item.dataset.step = String(j + 1)
+        item.dataset.step = id
+        item.setAttribute('aria-label', id + '. ' + edge.label + '. ' + edge.description)
         const highlight = (on) => {
           const target = [...m.querySelectorAll('.focused [data-order]')].find((b) =>
-            b.dataset.order.split(',').includes(String(j + 1)),
+            b.dataset.order.split(',').includes(id),
           )
           target?.classList.toggle('inspect', on)
         }
-        item.onpointerenter = () => highlight(true)
+        item.onpointerover = (event) => highlight(event.target.closest('.step') === item)
         item.onpointerleave = () => highlight(false)
-        list.append(item)
+        if (under) {
+          if (!children) {
+            children = el('ol', 'substeps')
+            parent.append(children)
+          }
+          children.append(item)
+        } else {
+          list.append(item)
+          parent = item
+          children = undefined
+        }
       }
       m.classList.toggle('tracing', !!active)
     }
@@ -1349,10 +1380,10 @@
       panel.classList.toggle('outside', !!portal)
       panel.inert = !active
       const steps = active ? stepPairs(i) : []
-      const included = new Set(steps.flat())
+      const included = new Set(steps.flatMap(([a, b]) => [a, b]))
       panel.classList.toggle('has-steps', steps.length > 0)
       for (const e of lines) {
-        const numbers = steps.flatMap(([a, b], j) => (e.from === a && e.to === b ? [j + 1] : []))
+        const numbers = steps.flatMap(([a, b, id]) => (e.from === a && e.to === b ? [id] : []))
         const used = !!numbers.length
         e.line.classList.toggle('in-path', used)
         e.badge.hidden = !used
