@@ -226,30 +226,20 @@
     }
     return { footer, update }
   }
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   function header() {
     const head = el('div', 'top')
     const nav = el('nav')
     nav.setAttribute('aria-label', 'Diagram focus')
     const back = button('Back', () => up(false))
     back.classList.add('back')
-    back.disabled = !stack.length && state.view === 0
     back.setAttribute('aria-label', 'Back')
-    if (!back.disabled)
-      back.setAttribute(
-        'aria-description',
-        'Return to ' + name(stack.at(-1)?.view ?? parents.get(state.view)?.i ?? 0),
-      )
     back.prepend(el('span', 'back-arrow', '←'))
-    nav.append(back)
     const project = button(graph.name, () => go(roots.length > 1 ? -1 : 0))
     project.classList.add('root-symbol')
     project.setAttribute('aria-label', 'Fit ' + graph.name)
-    nav.append(project)
-    for (const i of lineage(state.view)) {
-      if (i === state.view && !views[i].detail) break
-      const part = i === state.view ? el('strong', '', name(i)) : button(name(i), () => go(i))
-      nav.append(el('span', 'separator', '/'), part)
-    }
+    const trail = el('div', 'trail')
+    nav.append(back, project, trail)
     head.append(nav)
     const tabs = el('div', 'perspectives')
     tabs.setAttribute('role', 'group')
@@ -258,11 +248,77 @@
       if (v.detail) continue
       const b = button(v.name, () => go(i))
       b.dataset.view = v.name
-      b.setAttribute('aria-pressed', String(lineage(state.view)[0] === i))
       tabs.append(b)
     }
     if (tabs.childElementCount > 1) head.append(tabs)
-    return head
+    let crumbs = []
+    function update(animate) {
+      back.disabled = !stack.length && state.view === 0
+      if (back.disabled) back.removeAttribute('aria-description')
+      else
+        back.setAttribute(
+          'aria-description',
+          'Return to ' + name(stack.at(-1)?.view ?? parents.get(state.view)?.i ?? 0),
+        )
+      const branch = lineage(state.view)
+      for (const b of tabs.children)
+        b.setAttribute('aria-pressed', String(branch[0] === index.get(b.dataset.view)))
+      const path = branch.filter((i) => views[i].detail || (roots.length > 1 && i !== state.view))
+      const motion = animate && !reducedMotion.matches
+      // Reuse the common prefix. Outgoing labels overlay the strip until they fade,
+      // so the header keeps its height even when moving across branches.
+      let shared = 0
+      while (shared < path.length && crumbs[shared]?.id === path[shared]) shared++
+      for (const old of trail.querySelectorAll('.leaving')) old.remove()
+      const removed = crumbs.splice(shared)
+      const offsets = removed.map((c) => c.el.offsetLeft)
+      for (const [n, c] of removed.entries()) {
+        if (!motion) {
+          c.el.remove()
+          continue
+        }
+        const start = getComputedStyle(c.el).opacity
+        c.el.inert = true
+        c.el.classList.add('leaving')
+        c.el.style.left = offsets[n] + 'px'
+        c.el.animate(
+          [
+            { opacity: start, transform: 'translateX(0)' },
+            { opacity: 0, transform: 'translateX(-8px)' },
+          ],
+          { duration: 155, easing: 'ease-out', fill: 'forwards' },
+        ).onfinish = () => c.el.remove()
+      }
+      for (const [n, id] of path.slice(shared).entries()) {
+        const wrap = el('span', 'crumb')
+        const b = button(name(id), () => go(id))
+        const divider = el('span', 'separator', '/')
+        divider.setAttribute('aria-hidden', 'true')
+        wrap.append(divider, b)
+        trail.append(wrap)
+        crumbs.push({ id, el: wrap, b })
+        if (motion)
+          wrap.animate(
+            [
+              { opacity: 0, transform: 'translateX(-10px)' },
+              { opacity: 1, transform: 'translateX(0)' },
+            ],
+            {
+              duration: 285,
+              delay: (removed.length ? 130 : 45) + Math.min(n, 4) * 35,
+              easing: 'cubic-bezier(.2,.7,.25,1)',
+              fill: 'backwards',
+            },
+          )
+      }
+      for (const c of crumbs) {
+        if (c.id === state.view) c.b.setAttribute('aria-current', 'page')
+        else c.b.removeAttribute('aria-current')
+      }
+      if (trail.scrollWidth > trail.clientWidth)
+        trail.scrollTo({ left: trail.scrollWidth, behavior: motion ? 'smooth' : 'instant' })
+    }
+    return { head, update }
   }
   function miniature(box) {
     const child = views[index.get(box.open)].layout.Ports
@@ -569,7 +625,8 @@
     const announcement = el('span', 'sr-only')
     announcement.setAttribute('aria-live', 'polite')
     const traces = sequenceList(m)
-    m.replaceChildren(header(), stage, announcement)
+    const navigation = header()
+    m.replaceChildren(navigation.head, stage, announcement)
     if (sequences.length) m.append(traces.footer)
     const boxes = new Map()
     let width = 0,
@@ -590,68 +647,108 @@
       x: camera.x + (point.x - width / 2) / camera.s,
       y: camera.y + (point.y - height / 2) / camera.s,
     })
-    function place() {
+    // Keep child sheets above their parents during both directions of a zoom.
+    const opacity = planes.map(() => 0)
+    const depths = planes.map((p) => lineage(p.i).length)
+    function transform(i, pose) {
+      const r = boxes.get(i)
+      const x = width / 2 + (r.x - pose.x) * pose.s
+      const y = height / 2 + (r.y - pose.y) * pose.s
+      return 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + r.k * pose.s + ')'
+    }
+    function visibility(pose) {
       const target = state.view
       const path = lineage(target)
       const outer = path.at(-2)
-      for (const p of planes) {
-        const r = boxes.get(p.i)
-        const x = width / 2 + (r.x - camera.x) * camera.s
-        const y = height / 2 + (r.y - camera.y) * camera.s
-        const k = r.k * camera.s
-        const visible = x < width && y < height && x + r.w * camera.s > 0 && y + r.h * camera.s > 0
-        // The full graph stays mounted. Cull subpixel details, distant
-        // ancestors, and inactive copies beneath their semantic preview.
-        const current = p.i === target
-        const context = p.i === outer
-        const onBoard = !parents.has(p.i)
-        const near =
-          visible &&
-          (current || context || (onBoard && k < 2.6) || (path.includes(p.i) && k < 1.45))
-        p.panel.classList.toggle('offstage', !near)
-        if (!near) continue
-        p.panel.style.zIndex = current ? 3 : context ? 1 : 0
-        p.panel.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')'
+      return planes.map(({ i }) => {
+        const r = boxes.get(i)
+        const x = width / 2 + (r.x - pose.x) * pose.s
+        const y = height / 2 + (r.y - pose.y) * pose.s
+        if (x >= width || y >= height || x + r.w * pose.s <= 0 || y + r.h * pose.s <= 0) return 0
+        if (i === target) return 1
+        if (i === outer) return 0.42
+        const k = r.k * pose.s
+        if ((!parents.has(i) && k < 2.6) || (path.includes(i) && k < 1.45))
+          return target === -1 ? 0.9 : 0.32
+        return 0
+      })
+    }
+    function place(levels = visibility(camera)) {
+      for (const { i, panel } of planes) {
+        opacity[i] = levels[i]
+        panel.classList.toggle('offstage', !levels[i])
+        if (!levels[i]) continue
+        panel.style.zIndex = depths[i] * 2 + Number(i === state.view)
+        panel.style.opacity = String(levels[i])
+        panel.style.transform = transform(i, camera)
       }
     }
     function stop() {
-      cancelAnimationFrame(animation)
-      animation = undefined
-      delete stage.dataset.moving
+      animation?.()
     }
     function focus(instant) {
       stop()
       const goal = aim(state.view)
-      if (!camera || instant || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!camera || instant || reducedMotion.matches) {
         camera = goal
         place()
         return
       }
       const start = camera
       const delta = Math.hypot(start.x - goal.x, start.y - goal.y)
-      // Ease in log scale around the point under the cursor's destination.
-      // For jumps between distant branches, pull out far enough to see both.
-      const wide = Math.min(start.s, goal.s, width / (delta * 1.3 || 1))
-      const at = performance.now()
       const zoom = Math.log(goal.s / start.s)
+      if (delta * start.s < 0.1 && Math.abs(zoom) < 0.0001) {
+        camera = goal
+        place()
+        return
+      }
+      const wide = Math.min(start.s, goal.s, width / (delta * 1.3 || 1))
       const away = Math.log(Math.min(start.s, goal.s) / wide)
-      const duration = Math.min(690, 280 + 52 * Math.abs(zoom) + 90 * away)
-      stage.dataset.moving = 'true'
-      function tick(t) {
-        const q = Math.max(0, Math.min(1, (t - at) / duration))
-        const ease = q * q * (3 - 2 * q)
+      const duration = Math.min(720, 345 + 58 * Math.abs(zoom) + 90 * away)
+      // Sample the log-scale camera once. Native transform and opacity animations
+      // can continue on the compositor while the UI thread is busy.
+      const from = opacity.slice(),
+        to = visibility(goal)
+      function frame(t) {
+        const ease = t * t * (3 - 2 * t)
         const factor = Math.exp(zoom * ease)
         const s = start.s * factor * Math.exp(-4 * away * ease * (1 - ease))
         const mix = Math.abs(zoom) < 0.001 ? ease : (1 - 1 / factor) / (1 - start.s / goal.s)
-        camera = { x: start.x + (goal.x - start.x) * mix, y: start.y + (goal.y - start.y) * mix, s }
-        if (q === 1) {
-          camera = goal
-          stop()
+        return {
+          x: start.x + (goal.x - start.x) * mix,
+          y: start.y + (goal.y - start.y) * mix,
+          s,
+          ease,
         }
-        place()
-        if (q < 1) animation = requestAnimationFrame(tick)
       }
-      tick(at)
+      const alpha = (i, f) => from[i] + (to[i] - from[i]) * f.ease
+      const frames = Array.from({ length: 41 }, (_, k) => frame(k / 40))
+      const playing = []
+      stage.dataset.moving = 'true'
+      for (const { i, panel } of planes) {
+        if (!from[i] && !to[i]) continue
+        panel.classList.remove('offstage')
+        panel.style.zIndex = depths[i] * 2 + Number(i === state.view)
+        playing.push(
+          panel.animate(
+            frames.map((f) => ({ transform: transform(i, f), opacity: alpha(i, f) })),
+            { duration, fill: 'both' },
+          ),
+        )
+      }
+      function finish() {
+        if (animation !== finish) return
+        const t = Math.min(1, Math.max(0, (playing[0]?.currentTime ?? duration) / duration))
+        const f = frame(t)
+        camera = t === 1 ? goal : f
+        place(t === 1 ? to : planes.map((p) => alpha(p.i, f)))
+        animation = undefined
+        for (const a of playing) a.cancel()
+        delete stage.dataset.moving
+      }
+      animation = finish
+      if (playing.length) playing[0].onfinish = finish
+      else finish()
     }
     function arrange() {
       const w = stage.clientWidth,
@@ -708,9 +805,10 @@
       focus(true)
     }
     function update(prev) {
+      if (prev) stage.dataset.interactive = 'true'
       if (prev?.view !== state.view || prev?.sequence !== state.sequence) traces.update()
       if (prev?.view !== state.view) {
-        m.firstElementChild.replaceWith(header())
+        navigation.update(!!prev)
         announcement.textContent = name(state.view)
       }
       stage.classList.toggle('all', state.view === -1)
@@ -725,7 +823,7 @@
         [...(p?.panel.querySelectorAll('[data-open]') ?? [])].find(
           (el) => el.dataset.open === name(prev.view),
         ) ||
-        m.querySelector('nav strong,.perspectives [aria-pressed=true]') ||
+        m.querySelector('nav [aria-current=page],.perspectives [aria-pressed=true]') ||
         m.querySelector('nav button')
       const target = b?.matches('button')
         ? b
@@ -747,6 +845,7 @@
           return
         }
         if (e.target.closest('button,.wire-hit,.expandable,.step-badge')) return
+        stop()
         const at = project(point(e))
         const other = roots.find((i) => i !== state.view && contains(boxes.get(i), at))
         if (other != null && !lineage(state.view).includes(other)) return go(other)
@@ -772,6 +871,7 @@
         if (!ignoreClick && Math.hypot(dx, dy) < 5) return
         if (!ignoreClick) {
           stop()
+          drag.camera = camera
           stage.setPointerCapture(e.pointerId)
           ignoreClick = true
           stage.classList.add('dragging')

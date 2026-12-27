@@ -82,7 +82,8 @@
   & nav {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex: 1;
+    max-width: 100%;
     gap: 2px;
     min-width: 0;
     color: var(--quiet);
@@ -91,8 +92,65 @@
   & nav button {
     padding: 2px 6px;
   }
-  & nav > span {
+  & nav > button,
+  & .crumb {
+    flex: none;
+    white-space: nowrap;
+  }
+  & .trail {
+    display: flex;
+    position: relative;
+    min-width: 0;
+    flex: 1;
+    height: var(--row);
+    align-items: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  & .crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  & .crumb.leaving {
+    position: absolute;
+    pointer-events: none;
+  }
+  & .separator {
     opacity: 0.6;
+  }
+  & .crumb button[aria-current='page'] {
+    color: var(--ink);
+    font-weight: 650;
+  }
+  & .crumb button[aria-current='page']:hover {
+    color: var(--accent-ink);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & nav button {
+      transition:
+        color 250ms ease,
+        background-color 200ms ease,
+        opacity 200ms ease,
+        border-color 200ms ease;
+    }
+    &
+      .overview[data-interactive]
+      :is(.layout .name, .layout .boundary, .layout .name > *, .scope-name) {
+      transition:
+        opacity 295ms ease,
+        background-color 280ms ease,
+        color 280ms ease,
+        border-color 280ms ease;
+    }
+    & .overview[data-interactive] .layout {
+      transition:
+        outline-color 280ms ease,
+        box-shadow 280ms ease;
+    }
+    & .overview[data-moving] .layout:not(.offstage) {
+      will-change: transform, opacity;
+    }
   }
   & .root-symbol {
     color: var(--ink);
@@ -236,6 +294,9 @@
     isolation: isolate;
   }
   & .layout:not(.focused) {
+    --ink: var(--quiet);
+    --accent-ink: var(--quiet);
+    --accent-wash: var(--face);
     opacity: 0.45;
   }
   & .layout.offstage {
@@ -271,7 +332,7 @@
     white-space: nowrap;
   }
   & .layout.outside .scope-name {
-    visibility: hidden;
+    opacity: 0;
   }
   & .sr-only {
     position: absolute;
@@ -373,7 +434,7 @@
     line-height: 1;
   }
   & .layout.outside .within-host {
-    visibility: hidden;
+    opacity: 0;
   }
   & .layout.focused .expandable {
     cursor: pointer;
