@@ -1,42 +1,30 @@
-# Skills
+# Visualize architecture
 
-## Visualize architecture
+Explore a codebase as one interactive diagram. Open a component to see what it owns. Pick a sequence below the diagram to follow an action across those same components.
 
-Explore a codebase as one interactive diagram. Start with its running components and their responsibilities. Open a component to see the next layer. Select a sequence below the diagram to follow an action across the same components.
+**[Try the live demo](https://jonathancyu.github.io/skills/examples/notebook/map.html)** · [Follow a published edit](https://jonathancyu.github.io/skills/examples/notebook/map.html#publish-an-edit) · [Download for offline use](https://github.com/jonathancyu/skills/raw/refs/heads/main/examples/notebook/map.html)
 
-[Skill instructions](skills/visualize-architecture/SKILL.md) · [TypeScript API](skills/visualize-architecture/scripts/model.ts) · [Example definition](examples/notebook/architecture.ts) · [Example source](examples/notebook/src/notebook.ts) · [Download the offline diagram](https://github.com/jonathancyu/skills/raw/refs/heads/main/examples/notebook/map.html)
+The demo opens in your browser with no setup. Try **Publish an edit**, then open **Document service** to see how it checks the revision.
 
-![Notebook diagram with a stale edit highlighted and two numbered steps explained below](examples/notebook/preview.png)
+## Use it on your own project
 
-### Try it locally
-
-Clone the repository, install [Bun](https://bun.sh/) and run the example. The skill pins Bun 1.5.0. You can open the checked-in `examples/notebook/map.html` directly in a desktop browser without installing anything.
+Run this in your project with [Node.js](https://nodejs.org/) and Git installed. Choose your coding agent when prompted.
 
 ```sh
-git clone https://github.com/jonathancyu/skills.git
-cd skills/skills/visualize-architecture
-bun install --frozen-lockfile
-example="$(cd ../../examples/notebook && pwd)"
-bun run generate --workspace "$example" --map "$example/architecture.ts" --out "$example/map.html"
-bun run verify "$example/map.html"
+npx skills add jonathancyu/skills --skill visualize-architecture
 ```
 
-The browser check uses local Chrome. Set `CHROME_PATH` to use another Chromium executable. It checks navigation, layout and sequence labels at two desktop sizes.
+Start a fresh agent session in that project and ask
 
-### Use with Codex
+> Use visualize-architecture to map this repo. Show what runs, who owns the data, and how a user action succeeds or fails. Give me a clickable HTML file.
 
-To install from the checkout, link the skill directory into your personal skills directory. From the repository root, run
+The skill includes the renderer, TypeScript helpers, pinned dependencies and a working example. Your agent can fetch Bun through `npx` on first use. The resulting file works offline. Review it before sharing, since component names, paths and explanations can reveal project details.
 
-```sh
-mkdir -p "$HOME/.agents/skills"
-ln -s "$PWD/skills/visualize-architecture" "$HOME/.agents/skills/visualize-architecture"
-```
+[![Notebook demo showing the publish sequence and two subscribers](examples/notebook/preview.png)](https://jonathancyu.github.io/skills/examples/notebook/map.html#publish-an-edit)
 
-Open a fresh session and try
+## How it works
 
-> Use $visualize-architecture to map this project. Show the main running components, who owns the data, and what happens when someone submits an edit. Let me follow a conflict on the same diagram.
-
-### How it works
+[Skill instructions](skills/visualize-architecture/SKILL.md) · [TypeScript API](skills/visualize-architecture/scripts/model.ts) · [Example definition](skills/visualize-architecture/examples/notebook/architecture.ts) · [Example source](skills/visualize-architecture/examples/notebook/src/notebook.ts)
 
 The agent reads the source, chooses useful boundaries and writes a small [TypeScript definition](skills/visualize-architecture/references/maps.md). A scope contains components, ownership groups and named links. Sequences refer to those links directly.
 
@@ -54,8 +42,17 @@ The first path sets the initial focus. In this example the publish step is `2`, 
 
 The generator checks types and reads a restricted set of TypeScript declarations. It checks source anchors and graph references, uses ELK for layout, then writes a standalone HTML file with SVG connections. Rebuilding the same definition with the same inputs is repeatable. Choosing what matters and verifying that a source line supports an arrow still require judgment.
 
-The diagram can contain private names, paths and explanations. Review it before sharing. The included example uses a small, self-contained notebook implementation.
+<details>
+<summary>Rebuild the example locally</summary>
 
-### Development
+From the root of a checkout, run
 
-Run `bun run check` inside the skill directory. For the optional Python indexer, run `python3 -I -B scripts/python_graph_test.py`. The main authoring path accepts source anchors in any text-based language.
+```sh
+npx --yes bun@1.5.0 run --cwd skills/visualize-architecture demo
+```
+
+Open `skills/visualize-architecture/examples/notebook/map.html`. If you already have Bun 1.5.0, use `bun` in place of `npx --yes bun@1.5.0`. In an installed skill directory the command is simply `bun run demo`.
+
+To update the hosted example, copy that file to `examples/notebook/map.html` at the repository root. From the skill directory, `bun run verify examples/notebook/map.html` checks both desktop layouts in local Chrome. Set `CHROME_PATH` for another Chromium executable. Run `bun run check` for TypeScript and unit tests, and `python3 -I -B scripts/python_graph_test.py` for the optional Python indexer.
+
+</details>

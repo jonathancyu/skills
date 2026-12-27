@@ -1,6 +1,6 @@
 # Author the architecture in TypeScript
 
-Save `architecture.ts` next to the output and copy the skill's `scripts/model.ts` unchanged alongside it. An absolute import of that same file in the skill also works. This compact example uses invented paths. Replace them with real evidence.
+Save `architecture.ts` next to the output and copy the skill's `scripts/model.ts` unchanged alongside it. An absolute import of that same file in the skill also works. For a runnable example, see [Notebook](../examples/notebook/architecture.ts) and run `bun run demo` from the skill directory. The compact example below uses invented paths. Replace them with real evidence.
 
 ```ts
 import { architecture, scope, sequence, steps } from './model.ts'

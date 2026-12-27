@@ -1,0 +1,10 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "groupings": [
+    {
+      "title": "Software architecture",
+      "description": "Explore a codebase through interactive diagrams and numbered sequences.",
+      "skills": ["visualize-architecture"]
+    }
+  ]
+}
