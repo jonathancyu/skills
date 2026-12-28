@@ -26,7 +26,9 @@ export function overviewEdges(graph: ArchitectureGraph, types: boolean, selected
   return [...edges.values()]
 }
 
+type Change = 'added' | 'changed'
 export interface ViewNode {
+  change?: Change
   id: string
   name: string
   kind?: string
@@ -37,6 +39,7 @@ export interface ViewNode {
   locations?: string[]
 }
 export interface ViewEdge {
+  change?: Change
   from: string
   to: string
   kind: string
@@ -54,6 +57,7 @@ type Rect = { x: number; y: number; width: number; height: number }
 type ElementBox = ViewNode & Rect
 type Boundary = ViewGroup & Rect
 type Layout = {
+  removed?: Pick<Layout, 'boxes' | 'groups' | 'links'>
   width: number
   height: number
   boxes: ElementBox[]

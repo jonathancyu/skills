@@ -1,58 +1,45 @@
-# Visualize architecture
+# Interactive diagrams
 
-Explore a codebase as one interactive diagram. Open a component to see what it owns. Toggle **Sequences** in the upper right to follow an action across those same components.
+Turn a prompt, notes, data, or source code into a standalone HTML diagram. Explore the parts of a system, follow a sequence, or compare two versions side by side.
 
-**[Try the live demo](https://jonathancyu.github.io/skills/examples/notebook/map.html)** · [Follow a published edit](https://jonathancyu.github.io/skills/examples/notebook/map.html#publish-an-edit) · [Download for offline use](https://github.com/jonathancyu/skills/raw/refs/heads/main/examples/notebook/map.html)
+**[Explore a notebook](https://jonathancyu.github.io/skills/examples/notebook/map.html)** · **[Compare a publishing workflow](https://jonathancyu.github.io/skills/examples/publishing/map.html)**
 
-The demo opens in your browser with no setup. Choose **Sequences** → **Publish an edit**, then open **Document service** to see how it checks the revision. Diagrams open left to right. Use the switch over the upper-right corner of the canvas for a top-down view. Your choice holds as you explore.
+## Use with an agent
 
-## Use it on your own project
-
-Run this in your project with [Node.js](https://nodejs.org/) and Git installed. Choose your coding agent when prompted.
+Install [visualize-architecture](https://skills.sh/jonathancyu/skills/visualize-architecture) in your project.
 
 ```sh
 npx skills add jonathancyu/skills --skill visualize-architecture
 ```
 
-Start a fresh agent session in that project and ask
+Then ask your agent for a diagram.
 
-> Use visualize-architecture to map this repo. Show what runs, who owns the data, and how a user action succeeds or fails. Give me a clickable HTML file.
+> Diagram our publishing workflow before and after the change. Show both versions side by side and give me the HTML file.
 
-The skill includes the renderer, TypeScript helpers, pinned dependencies and a working example. Your agent can fetch Bun through `npx` on first use. The resulting file works offline. Review it before sharing, since component names, paths and explanations can reveal project details.
+**Before** shows the original. **After** highlights additions in green, removals in dashed red, and edits in yellow. Pan, zoom, or open a shared component to compare the same area in both panes.
 
-[![Notebook demo showing the publish sequence and two subscribers](examples/notebook/preview.png)](https://jonathancyu.github.io/skills/examples/notebook/map.html#publish-an-edit)
+[![Publishing workflow before and after](examples/publishing/preview.png)](https://jonathancyu.github.io/skills/examples/publishing/map.html)
 
-## How it works
+## Use the CLI directly
 
-[Skill instructions](skills/visualize-architecture/SKILL.md) · [TypeScript API](skills/visualize-architecture/scripts/model.ts) · [Example definition](skills/visualize-architecture/examples/notebook/architecture.ts) · [Example source](skills/visualize-architecture/examples/notebook/src/notebook.ts)
-
-The agent reads the source, chooses useful boundaries and writes a small [TypeScript definition](skills/visualize-architecture/references/maps.md). A scope contains components, ownership groups and named links. Each component shows its name, a small label for its kind and a sentence about its responsibility. Sequences refer to those links directly.
-
-```ts
-sequence('Publish an edit',
-  steps(system,
-    system.links.submit,
-    substeps(system.links.publish, system.links.showBadge, system.links.logRevision),
-  ),
-  steps(documents, documents.links.check, documents.links.append),
-)
-```
-
-The first path sets the initial focus. In this example the publish step is `2`, with individual subscribers `2a` and `2b`. The second path describes the same operation inside the document service. Each arrow gets a number and a short `label`. The side panel repeats both and adds the `description`. Collapse it to give the diagram the full window. Hover or focus a numbered arrow label to read the same explanation.
-
-The generator checks types and reads a restricted set of TypeScript declarations. It checks source anchors and graph references, uses ELK for layout, then writes a standalone HTML file with SVG connections. Rebuilding the same definition with the same inputs is repeatable. Choosing what matters and verifying that a source line supports an arrow still require judgment.
-
-<details>
-<summary>Rebuild the example locally</summary>
-
-From the root of a checkout, run
+Download [diagram.cjs](https://github.com/jonathancyu/skills/raw/refs/heads/main/skills/visualize-architecture/bin/diagram.cjs) and run it with [Node.js](https://nodejs.org/). The file includes the renderer and TypeScript compiler and works offline.
 
 ```sh
-npx --yes bun@1.5.0 run --cwd skills/visualize-architecture demo
+node diagram.cjs <<'TS'
+import { architecture, scope } from 'visualize-architecture'
+
+const review = scope('Review', {
+  nodes: {
+    author: { label: 'Author', note: 'Submits a draft.' },
+    editor: { label: 'Editor', note: 'Reviews the draft.' },
+  },
+  links: { submit: { from: 'author', to: 'editor' } },
+})
+
+export default architecture('Publishing', [review])
+TS
 ```
 
-Open `skills/visualize-architecture/examples/notebook/map.html`. If you already have Bun 1.5.0, use `bun` in place of `npx --yes bun@1.5.0`. In an installed skill directory the command is simply `bun run demo`.
+Open the HTML path it prints. You can also run `node diagram.cjs --code "$typescript"` or `node diagram.cjs diagram.ts --out diagram.html`. The CLI reads declarative TypeScript. Review the visible names and descriptions before sharing a diagram.
 
-To update the hosted example, copy that file to `examples/notebook/map.html` at the repository root. From the skill directory, `bun run verify examples/notebook/map.html` checks both desktop layouts in local Chrome. Set `CHROME_PATH` for another Chromium executable. Run `bun run check` for TypeScript and unit tests, and `python3 -I -B scripts/python_graph_test.py` for the optional Python indexer.
-
-</details>
+[Diagram API](skills/visualize-architecture/references/maps.md) · [Side-by-side source](skills/visualize-architecture/examples/publishing/diagram.ts) · [Notebook source](skills/visualize-architecture/examples/notebook/architecture.ts) · [Skill instructions](skills/visualize-architecture/SKILL.md) · [Renderer source](renderer)

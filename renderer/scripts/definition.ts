@@ -1,11 +1,14 @@
-import { readFileSync, realpathSync } from 'node:fs'
-import { dirname, extname, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { basename, dirname, extname, resolve } from 'node:path'
 import ts from 'typescript'
 import type { MapInput } from './map.ts'
-import { architecture, scope, sequence, steps, substeps } from './model.ts'
+import { architecture, comparison, scope, sequence, steps, substeps } from './model.ts'
+import { resource } from './resource.ts'
 
-const modelPath = realpathSync(resolve(import.meta.dir, 'model.ts'))
-const model = { architecture, scope, sequence, steps, substeps }
+// The TypeScript compiler uses forward slashes for its virtual source files on every OS.
+const compilerPath = (path: string) => resolve(path).replaceAll('\\', '/')
+const modelPath = compilerPath('/__diagram__/model.ts')
+const model = { architecture, comparison, scope, sequence, steps, substeps }
 type AuthoringFunction = keyof typeof model
 
 function typecheck(path: string, source: ts.SourceFile) {
@@ -17,23 +20,31 @@ function typecheck(path: string, source: ts.SourceFile) {
     strict: true,
     noEmit: true,
     types: [],
+    lib: ['lib.es2019.d.ts'],
     skipLibCheck: true,
   }
   const host = ts.createCompilerHost(options)
-  const getSourceFile = host.getSourceFile.bind(host)
-  host.getSourceFile = (fileName, ...args) =>
-    fileName === path ? source : getSourceFile(fileName, ...args)
-  const resolveModule = host.resolveModuleNameLiterals
-  host.resolveModuleNameLiterals = (specifiers, containingFile, ...args) => {
-    if (containingFile === path) {
-      return specifiers.map(() => ({
-        resolvedModule: { resolvedFileName: modelPath, extension: ts.Extension.Ts },
-      }))
-    }
-    return resolveModule
-      ? resolveModule(specifiers, containingFile, ...args)
-      : specifiers.map(({ text }) => ts.resolveModuleName(text, containingFile, options, host))
+  const libDir = dirname(modelPath)
+  host.getDefaultLibLocation = () => libDir
+  host.getDefaultLibFileName = () => libDir + '/lib.es2019.d.ts'
+  host.getSourceFile = (fileName, languageVersion) => {
+    if (fileName === path) return source
+    if (fileName === modelPath)
+      return ts.createSourceFile(fileName, resource('scripts/model.ts'), languageVersion)
+    const file = basename(fileName)
+    if (dirname(fileName) === libDir && /^lib\.[a-z0-9.]+\.d\.ts$/.test(file))
+      return ts.createSourceFile(
+        fileName,
+        resource('node_modules/typescript/lib/' + file),
+        languageVersion,
+      )
   }
+  host.resolveModuleNameLiterals = (specifiers, containingFile) =>
+    specifiers.map(() =>
+      containingFile === path
+        ? { resolvedModule: { resolvedFileName: modelPath, extension: ts.Extension.Ts } }
+        : { resolvedModule: undefined },
+    )
   const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([path], options, host))
   if (diagnostics.length) {
     throw new Error(
@@ -49,8 +60,12 @@ function typecheck(path: string, source: ts.SourceFile) {
 }
 
 export function readDefinition(path: string): MapInput {
-  path = resolve(path)
-  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+  return parseDefinition(readFileSync(path, 'utf8'), path)
+}
+
+export function parseDefinition(text: string, filename = 'diagram.ts'): MapInput {
+  const path = compilerPath(filename)
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   const imports = new Map<string, AuthoringFunction>()
   const values = new Map<string, unknown>()
   const fail = (node: ts.Node, message: string): never => {
@@ -63,27 +78,19 @@ export function readDefinition(path: string): MapInput {
     const bindings = node.importClause?.namedBindings
     if (
       !ts.isStringLiteral(specifier) ||
-      !/^(?:\/|\.\.?\/)/.test(specifier.text) ||
+      (specifier.text !== 'visualize-architecture' &&
+        !/^(?:\/|\.\.?\/)(?:.*\/)?model\.ts$/.test(specifier.text)) ||
       node.importClause?.name ||
       node.importClause?.isTypeOnly ||
       !bindings ||
       !ts.isNamedImports(bindings) ||
       node.attributes
     ) {
-      fail(node, 'Import named authoring functions from the architecture model.ts')
+      fail(node, 'Import named helpers from visualize-architecture')
       continue
     }
-    const importedPath = resolve(dirname(path), specifier.text)
-    try {
-      if (
-        realpathSync(importedPath) !== modelPath &&
-        readFileSync(importedPath, 'utf8') !== readFileSync(modelPath, 'utf8')
-      ) {
-        throw new Error('Model does not match')
-      }
-    } catch {
-      fail(specifier, 'Import the architecture skill’s model.ts or an unchanged copy')
-    }
+    // Legacy model.ts imports and the public module both bind to the bundled helpers.
+    // Type-check and interpret the same module without reading a local copy.
     for (const element of bindings.elements) {
       const name = (element.propertyName ?? element.name).text
       if (element.isTypeOnly || !Object.hasOwn(model, name))
@@ -129,7 +136,7 @@ export function readDefinition(path: string): MapInput {
         // The compiler checked arguments and the evaluator only passes local data and model results.
         const fn = model[name] as (...args: unknown[]) => unknown
         const value = fn(...node.arguments.map(evaluate))
-        if (name === 'architecture') architectures.add(value)
+        if (name === 'architecture' || name === 'comparison') architectures.add(value)
         return value
       }
     }
@@ -153,13 +160,13 @@ export function readDefinition(path: string): MapInput {
     if (ts.isExportAssignment(node) && !node.isExportEquals) {
       const value = evaluate(node.expression)
       if (!architectures.has(value))
-        return fail(node, 'Export the architecture result as the default')
+        return fail(node, 'Default-export architecture() or comparison()')
       result = value as MapInput
       continue
     }
     return fail(node, 'Use only model imports, const declarations, and a default export')
   }
-  return result ?? fail(source, 'Export the architecture result as the default')
+  return result ?? fail(source, 'Default-export architecture() or comparison()')
 }
 
 export async function loadDefinition(path: string): Promise<MapInput> {
@@ -167,7 +174,7 @@ export async function loadDefinition(path: string): Promise<MapInput> {
     case '.ts':
       return readDefinition(path)
     case '.json':
-      return Bun.file(path).json()
+      return JSON.parse(readFileSync(path, 'utf8'))
     default:
       throw new Error('Use a .ts architecture definition or a legacy .json map')
   }

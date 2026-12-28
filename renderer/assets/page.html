@@ -4,11 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Architecture</title>
+  <title>Diagram</title>
   <style>
     body { margin: 0; background: light-dark(#f5f6f7, #111317); }
     body[data-architecture-page] [data-map]:not([hidden]) { height:100dvh; border:none; border-radius:0 }
     [data-architecture-page] button {cursor:pointer}
+    [data-pair] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 52px minmax(0, 1fr);
+      gap: 1px;
+      height: 100dvh;
+      background: light-dark(#d6dde7, #3a4250);
+    }
+    [data-pair] {
+      --added: light-dark(#087044, #77e1aa);
+      --removed: light-dark(#b3263a, #ff8995);
+      --changed: light-dark(#8b5900, #ffd063);
+    }
+    [data-pair] [data-change=added] { --change:var(--added) }
+    [data-pair] [data-change=removed] { --change:var(--removed) }
+    [data-pair] [data-change=changed] { --change:var(--changed) }
+    [data-pair] > header {
+      justify-content: space-between;
+      gap: 1em;
+      display: flex;
+      align-items: center;
+      grid-column: 1 / -1;
+      margin: 0;
+      padding: 0 22px;
+      font: 620 15px/1.25 ui-monospace, monospace;
+      color: light-dark(#1c273b, #edeff8);
+      background: light-dark(#fff, #1d2129);
+    }
+    body[data-architecture-page] [data-pair] [data-map]:not([hidden]) { height:100% }
+    [data-pair] > header h1 {font:inherit;margin:0}
+    [data-pair] > div:first-of-type .layout-switch {display:none}
+    [data-pair] .change-key {display:flex;gap:20px; font:560 13px/1.2 system-ui,sans-serif;}
+    [data-pair] .change-key span {color:var(--change);white-space:nowrap}
     #responsibility {
       position: fixed;
       z-index: 3;
@@ -30,7 +63,7 @@
 %%EXPLORER%%
 <script>
   // The offline page has no host tooltip runtime.
-  const map = document.querySelector('[data-map]')
+  const map = document.querySelector('[data-pair], [data-map]')
   const tip = document.createElement('div')
   tip.id = 'responsibility'
   tip.setAttribute('role', 'tooltip')

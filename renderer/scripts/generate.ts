@@ -8,10 +8,12 @@ import { loadDefinition } from './definition.ts'
 import { extractWorkspace } from './workspace.ts'
 import { projections } from './views.ts'
 import { fromSources } from './sources.ts'
+import { renderDiagrams } from './html.ts'
 
-const styles = ['Ports', 'Circuit', 'Outline']
+export { renderDiagrams } from './html.ts'
+
 const usage = [
-  'bun run generate --workspace ROOT --map architecture.ts --out map.html',
+  'bun run generate --map diagram.ts --out diagram.html [--workspace ROOT]',
   'bun run generate (--workspace ROOT | --project PATH/tsconfig.json | --graph graph.json) [--out map.html]',
   '  [--scope PROJECT_RELATIVE_DIR | --sources sources.json] [--focus NAME_OR_ID] [--json graph.json]',
   '  [--style Ports|Circuit|Outline] [--fragment [--compare]] [--tests] [--types] [--notes notes.json] [--views views.json]',
@@ -28,8 +30,6 @@ export function focusId(graph: ArchitectureGraph, name = '.') {
       : 'No symbol in this scope matches ' + name,
   )
 }
-
-const asset = (file: string) => Bun.file(resolve(import.meta.dir, '../assets', file)).text()
 
 export async function render(
   graph: ArchitectureGraph,
@@ -97,39 +97,6 @@ export async function render(
   return renderDiagrams({ name: nodes.get('.')!.name, views }, options)
 }
 
-export async function renderDiagrams(
-  data: Awaited<ReturnType<typeof diagrams>>,
-  options: { style?: string; fragment?: boolean; compare?: boolean } = {},
-) {
-  const style = options.style ?? styles[0]
-  if (!styles.includes(style)) throw new Error('Unknown style. Choose ' + styles.join(', '))
-  if (options.compare && (!options.fragment || options.style))
-    throw new Error('Use --compare with --fragment and without --style.')
-  const payload = JSON.stringify(data)
-  // Put untrusted symbol names and optional user notes in an inert JSON element.
-  const safe = payload.replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')
-  const root = 'arch-' + Bun.hash(payload + (options.compare ? 'compare' : style)).toString(36)
-  const layout = options.compare ? await asset('compare.html') : await asset('single.html')
-  const [template, css, js] = await Promise.all(
-    ['explorer.html', 'explorer.css', 'explorer.js'].map(asset),
-  )
-  const fragment = template
-    .replace('%%LAYOUT%%', () => layout)
-    .replace('%%CSS%%', () => css)
-    .replace('%%JS%%', () => js)
-    .replaceAll('%%ROOT%%', root)
-    .replaceAll('%%STYLE%%', style)
-    .replace('%%GRAPH%%', () => safe)
-  if (options.fragment) {
-    if (Buffer.byteLength(fragment) >= 1_000_000)
-      throw new Error(
-        'Choose a narrower --scope for inline rendering, or omit --fragment for a standalone map.',
-      )
-    return fragment
-  }
-  return (await asset('page.html')).replace('%%EXPLORER%%', () => fragment)
-}
-
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -154,7 +121,7 @@ async function main() {
   })
   if (values.help) return console.log(usage)
   if (
-    [values.workspace, values.project, values.graph].filter(Boolean).length !== 1 ||
+    [values.map || values.workspace, values.project, values.graph].filter(Boolean).length !== 1 ||
     !(values.json || values.out) ||
     (!values.project && values.scope) ||
     (values.graph && values.tests) ||
@@ -184,7 +151,6 @@ async function main() {
     throw new Error('Inputs and outputs must use different paths.')
   if (values.map) {
     if (
-      !values.workspace ||
       !values.out ||
       values.json ||
       values.notes ||
@@ -195,8 +161,9 @@ async function main() {
       values.focus
     )
       throw new Error(usage)
-    const data = await diagrams(resolve(values.workspace), await loadDefinition(values.map))
-    await Bun.write(values.out, await renderDiagrams(data, values))
+    const root = values.workspace ? resolve(values.workspace) : undefined
+    const data = await diagrams(root, await loadDefinition(values.map))
+    await Bun.write(values.out, renderDiagrams(data, values))
     console.log(
       data.views
         .map(

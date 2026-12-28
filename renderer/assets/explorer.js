@@ -29,6 +29,7 @@
   const views = graph.views
   const index = new Map(views.map((v, i) => [v.name, i]))
   const standalone = !!root.closest('[data-architecture-page]')
+  const pair = root.closest('[data-pair]')
   const hashes = views.map((v) =>
     encodeURIComponent(v.name.toLowerCase().trim().replace(/\s+/g, '-')),
   )
@@ -137,13 +138,36 @@
     if (JSON.stringify(snapshot).length < 6000)
       window.openai?.setWidgetState?.(snapshot)?.catch(() => {})
   }
-  function move(next, push = true) {
+  // Match scopes by name and selections by local ID. A change on one side
+  // must never turn a missing component into a different selection on the other.
+  pair?.addEventListener('diagram:navigate', ({ detail }) => {
+    if (detail.source === root) return
+    const view = detail.home ? 0 : index.get(detail.scope)
+    if (view === undefined) return
+    const selected = boxFor(view, detail.id) ? detail.id : null
+    const j = sequences.findIndex((item) => item.name === detail.sequence)
+    stack = []
+    move({ view, selected, sequence: j < 0 ? null : j }, false, true)
+  })
+  function move(next, push = true, mirrored = false) {
     const prev = state
     if (push && (prev.view !== next.view || prev.selected !== next.selected))
       stack = stack.slice(-17).concat({ ...prev, selected: null })
     state = { sequence: prev.sequence, ...next }
     draw(prev)
+    if (mirrored) return
     save()
+    pair?.dispatchEvent(
+      new CustomEvent('diagram:navigate', {
+        detail: {
+          source: root,
+          home: state.view === 0,
+          scope: name(state.view),
+          id: state.selected,
+          sequence: sequences[state.sequence]?.name,
+        },
+      }),
+    )
   }
   function go(view) {
     if (stack.length && stack.at(-1).view === view && state.view !== view)
@@ -497,7 +521,7 @@
     glyph.append(svg('path', { d: shape }))
     return glyph
   }
-  function route(points, corner) {
+  function route(points, corner, arrow = true) {
     let d = 'M' + points[0].join(' ')
     for (let i = 1; i < points.length - 1; i++) {
       const [x, y] = points[i]
@@ -510,6 +534,7 @@
     }
     const [x, y] = points.at(-1),
       [u, v] = points.at(-2)
+    if (!arrow) return d + ' L' + x + ' ' + y
     const angle = Math.atan2(y - v, x - u),
       dx = Math.cos(angle),
       dy = Math.sin(angle)
@@ -549,6 +574,7 @@
     for (const group of views[i].layout.Ports.groups ?? []) {
       const frame = el('section', 'boundary')
       frame.dataset.owner = group.id
+      if (group.change) frame.dataset.change = group.change
       frame.setAttribute('role', 'group')
       frame.setAttribute('aria-label', group.name)
       const title = group.open
@@ -609,6 +635,7 @@
     for (const box of views[i].layout.Ports.boxes) {
       const b = packageButton(box, i)
       b.dataset.kind = box.icon || 'code'
+      if (box.change) b.dataset.change = box.change
       b.id = root.id + '-' + kind + '-' + i + '-' + controls.size
       const diagram = views[i].layout.Ports
       const calls = diagram.links
@@ -616,7 +643,7 @@
         .map((l) =>
           [l.label, '→', diagram.boxes.find((n) => n.id === l.to)?.name].filter(Boolean).join(' '),
         )
-      const description = [box.kind, box.note, box.open && 'Open ' + box.open, ...calls]
+      const description = [box.change, box.kind, box.note, box.open && 'Open ' + box.open, ...calls]
         .filter(Boolean)
         .join(' ')
       if (description) b.setAttribute('aria-description', description)
@@ -634,8 +661,47 @@
         .get(group.id)
         .setAttribute('aria-owns', group.members.map((id) => controls.get(id).id).join(' '))
     }
+    const comparisonMarks = []
+    function changeMark(line, change) {
+      if (!change) return
+      line.dataset.change = change
+      const mark = el('span', 'change-mark', { added: '+', removed: '−', changed: '~' }[change])
+      mark.dataset.change = change
+      mark.setAttribute('aria-hidden', 'true')
+      panel.append(mark)
+      comparisonMarks.push({ line, mark })
+    }
+    const removed = views[i].layout.Ports.removed
+    const retired = (removed?.boxes ?? []).map((box) => {
+      const node = el('div', 'name')
+      node.dataset.change = 'removed'
+      const title = el('span', 'label')
+      title.append(glyphFor(box), el('span', '', box.name))
+      node.append(title, el('span', 'responsibility', 'Removed'))
+      panel.append(node)
+      return node
+    })
+    const retiredGroups = (removed?.groups ?? []).map((group) => {
+      const frame = el('section', 'boundary')
+      frame.dataset.change = 'removed'
+      frame.append(el('strong', 'owner-name', group.name))
+      panel.append(frame)
+      return frame
+    })
+    const retiredLines = (removed?.links ?? []).map((e) => {
+      const line = svg('path', { class: 'trace' })
+      changeMark(line, 'removed')
+      paths.append(line)
+      const boxes = [...views[i].layout.Ports.boxes, ...removed.boxes]
+      const label = (id) => boxes.find((box) => box.id === id)?.name ?? id
+      panel.append(
+        el('span', 'sr-only', 'Removed link from ' + label(e.from) + ' to ' + label(e.to)),
+      )
+      return line
+    })
     for (const e of views[i].layout.Ports.links) {
       const line = svg('path', { class: 'trace ' + e.kind })
+      changeMark(line, e.change)
       line.dataset.from = e.from
       line.dataset.to = e.to
       const badge = el('span', 'step-badge')
@@ -665,6 +731,18 @@
           lines[j].badge.style.top = e.caption.y + e.caption.height / 2 + 'px'
         }
         lines[j].line.setAttribute('d', d)
+      }
+      data.removed?.boxes.forEach((box, j) => place(retired[j], box))
+      data.removed?.groups.forEach((group, j) => place(retiredGroups[j], group))
+      data.removed?.links.forEach((e, j) =>
+        retiredLines[j].setAttribute('d', route(e.points, 18, false)),
+      )
+      for (const { line, mark } of comparisonMarks) {
+        const point = line.getPointAtLength(
+          Math.max(0, line.getTotalLength() - (line.dataset.change === 'removed' ? 0 : 14)) / 2,
+        )
+        mark.style.left = point.x + 'px'
+        mark.style.top = point.y + 'px'
       }
     }
     // Keep the next level readable. When labels run long, reserve the final
@@ -741,12 +819,15 @@
       ['right', 'Left to right'],
       ['down', 'Top to bottom'],
     ]
-    function choose(direction) {
+    pair?.addEventListener('diagram:direction', (event) => choose(event.detail, true))
+    function choose(direction, mirrored = false) {
       if (stage.dataset.direction === direction) return
       stage.dataset.direction = direction
       for (const b of group.children)
         b.setAttribute('aria-pressed', String(b.dataset.direction === direction))
       arrange()
+      if (!mirrored)
+        pair?.dispatchEvent(new CustomEvent('diagram:direction', { detail: direction }))
     }
     for (const [direction, label] of choices) {
       const b = el('button', 'cursor-interaction')
@@ -766,7 +847,7 @@
         'aria-hidden': true,
       })
       // One inlet, two outputs. Rotate the drawing independently of the theme.
-      const drawing = svg('g', { transform: direction === 'down' ? 'rotate(90 12 12)' : 'none' })
+      const drawing = svg('g', direction === 'down' ? { transform: 'rotate(90 12 12)' } : {})
       drawing.append(
         svg('rect', { x: 2, y: 9, width: 6, height: 6, rx: 1.4 }),
         svg('rect', { x: 16, y: 2.5, width: 6, height: 6, rx: 1.4 }),
@@ -785,7 +866,7 @@
   function scene(m) {
     const kind = m.dataset.map
     const stage = el('div', 'overview')
-    stage.setAttribute('aria-label', 'Architecture canvas')
+    stage.setAttribute('aria-label', 'Diagram canvas')
     const planes = views.map((_, i) => sheet(i, kind))
     for (const p of planes) stage.append(p.panel)
     const announcement = el('span', 'sr-only')
@@ -836,7 +917,7 @@
         const y = height / 2 + (r.y - pose.y) * pose.s
         if (x >= width || y >= height || x + r.w * pose.s <= 0 || y + r.h * pose.s <= 0) return 0
         if (i === target) return 1
-        if (i === outer) return 0.42
+        if (i === outer) return pair ? 0.15 : 0.42
         const k = r.k * pose.s
         if ((!parents.has(i) && k < 2.6) || (path.includes(i) && k < 1.45))
           return target === -1 ? 0.9 : 0.32
@@ -1001,6 +1082,33 @@
         : (p?.panel.querySelector('button') ?? m.querySelector('nav button'))
       target?.focus({ preventScroll: true })
     }
+    // Compare the same point even when the two panes fit at different scales.
+    const cameraScope = () => (state.view === 0 ? null : name(state.view))
+    function placeManually() {
+      place()
+      if (!pair) return
+      const base = aim(state.view)
+      pair.dispatchEvent(
+        new CustomEvent('diagram:camera', {
+          detail: {
+            source: stage,
+            scope: cameraScope(),
+            zoom: camera.s / base.s,
+            dx: ((camera.x - base.x) * camera.s) / width,
+            dy: ((camera.y - base.y) * camera.s) / height,
+          },
+        }),
+      )
+    }
+    pair?.addEventListener('diagram:camera', ({ detail }) => {
+      if (detail.source === stage || detail.scope !== cameraScope() || !width || !height) return
+      if (detail.reset) return focus(false)
+      stop()
+      const base = aim(state.view)
+      const s = base.s * detail.zoom
+      camera = { x: base.x + (detail.dx * width) / s, y: base.y + (detail.dy * height) / s, s }
+      place()
+    })
     function point(e) {
       const b = stage.getBoundingClientRect()
       return { x: e.clientX - b.left, y: e.clientY - b.top }
@@ -1026,6 +1134,11 @@
         if (parent) return go(parent.i)
         if (!contains(boxes.get(state.view), at) && roots.length > 1) return go(-1)
         focus(false)
+        pair?.dispatchEvent(
+          new CustomEvent('diagram:camera', {
+            detail: { source: stage, scope: cameraScope(), reset: true },
+          }),
+        )
       },
       true,
     )
@@ -1049,7 +1162,7 @@
           stage.classList.add('dragging')
         }
         camera = { x: drag.camera.x - dx / camera.s, y: drag.camera.y - dy / camera.s, s: camera.s }
-        place()
+        placeManually()
       })
       const endDrag = () => {
         drag = undefined
@@ -1070,7 +1183,7 @@
             Math.max(aim(-1).s * 0.85, camera.s * Math.exp(-amount * (e.ctrlKey ? 0.01 : 0.002))),
           )
           camera = { x: fixed.x - (pt.x - width / 2) / s, y: fixed.y - (pt.y - height / 2) / s, s }
-          place()
+          placeManually()
         },
         { passive: false },
       )
@@ -1080,10 +1193,20 @@
     return { update, arrange, planes }
   }
   function draw(prev) {
-    if (standalone) document.title = name(state.view) + (state.view >= 0 ? ' · ' + graph.name : '')
+    if (standalone)
+      document.title =
+        pair?.querySelector('h1').textContent ||
+        name(state.view) + (state.view >= 0 ? ' · ' + graph.name : '')
     for (const s of scenes) s.update(prev)
   }
   ;(standalone ? document : root).addEventListener('keydown', (e) => {
+    if (
+      pair &&
+      !(pair.contains(e.target)
+        ? root.contains(e.target)
+        : pair.querySelector(':scope > div') === root)
+    )
+      return
     if (e.key === 'Escape') {
       e.preventDefault()
       up()

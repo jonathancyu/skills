@@ -1,0 +1,21 @@
+{
+  "name": "visualize-architecture",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "bundle": "bun scripts/bundle.ts",
+    "demo": "bun run bundle && node ../skills/visualize-architecture/bin/diagram.cjs ../skills/visualize-architecture/examples/notebook/architecture.ts --workspace ../skills/visualize-architecture/examples/notebook -o ../examples/notebook/map.html && node ../skills/visualize-architecture/bin/diagram.cjs ../skills/visualize-architecture/examples/publishing/diagram.ts -o ../examples/publishing/map.html",
+    "generate": "bun scripts/generate.ts",
+    "verify": "bun scripts/verify.ts",
+    "check": "bun --bun tsc --noEmit && bun test"
+  },
+  "dependencies": {
+    "elkjs": "0.12.2",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "playwright-core": "1.66.1"
+  }
+}

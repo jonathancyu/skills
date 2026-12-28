@@ -1,4 +1,4 @@
 interface:
-  display_name: "Visualize architecture"
-  short_description: "Map software responsibilities and follow real workflows"
-  default_prompt: "Use $visualize-architecture to show how this system fits together, what each major component does, and how one important action works."
+  display_name: "Interactive diagrams"
+  short_description: "Create diagrams from prompts, notes, data, or code"
+  default_prompt: "Use $visualize-architecture to turn the material I provide into an interactive diagram and give me the HTML file."

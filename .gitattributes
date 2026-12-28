@@ -1,0 +1,2 @@
+skills/visualize-architecture/bin/diagram.cjs -diff linguist-generated=true
+examples/*/map.html linguist-generated=true

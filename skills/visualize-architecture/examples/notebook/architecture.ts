@@ -4,7 +4,7 @@ import {
   sequence,
   steps,
   substeps,
-} from '../../scripts/model.ts'
+} from 'visualize-architecture'
 
 const system = scope('System', {
   nodes: {

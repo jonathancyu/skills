@@ -1,4 +1,5 @@
 import type { SequenceStep } from './model.ts'
+import { alignPair } from './paired-layout.ts'
 import { readFileSync, statSync } from 'node:fs'
 import { sourcePath } from './catalog.ts'
 import { layoutView, type ViewEdge, type ViewNode, type ViewGroup } from './overview.ts'
@@ -9,14 +10,14 @@ interface Component {
   kind?: string
   note?: string
   peek?: string[]
-  at: Location
+  at?: Location
   icon?: string
   open?: string
 }
 interface Relation {
   from: string
   to: string
-  via: Location
+  via?: Location
   label?: string
   description?: string
 }
@@ -27,7 +28,10 @@ interface Diagram {
   groups?: Record<string, Component & { members: string[] }>
   links: Relation[]
 }
-export interface MapInput {
+export interface MapInput extends Snapshot {
+  pair?: { before: string; after: Snapshot }
+}
+interface Snapshot {
   name: string
   views: Diagram[]
   sequences?: Sequence[]
@@ -91,9 +95,13 @@ function clean(value: string, what: string) {
   return value.trim()
 }
 // Verify locations privately. Keep file excerpts, query strings and machine paths out of HTML.
-function bind(root: string) {
+function bind(root: string | undefined) {
   const files = new Map<string, string[]>()
-  return (where: Location, context: string) => {
+  return (where: Location | undefined, context: string) => {
+    if (root === undefined) {
+      if (where !== undefined) throw new Error('Add --workspace to resolve sources for ' + context)
+      return undefined
+    }
     const locations = Array.isArray(where) ? where : [where]
     if (!locations.length) throw new Error('Missing evidence for ' + context)
     return locations.map((item) => {
@@ -124,7 +132,24 @@ function bind(root: string) {
   }
 }
 
-export async function diagrams(root: string, input: MapInput) {
+export async function diagrams(root: string | undefined, input: MapInput) {
+  if (!input.pair) return snapshot(root, input)
+  const { before, after } = input.pair
+  const first = await snapshot(root, input)
+  const second = await snapshot(root, after)
+  const children = new Map(first.views.slice(1).map((view) => [view.name, view]))
+  for (const [i, right] of second.views.entries()) {
+    const left = i === 0 ? first.views[0] : children.get(right.name)
+    if (left) await alignPair(left.layout, right.layout)
+    else
+      for (const layout of Object.values(right.layout))
+        for (const item of [...layout.boxes, ...layout.groups, ...layout.links])
+          item.change = 'added'
+  }
+  return { ...first, pair: { before: clean(before, 'before title'), after: second } }
+}
+
+async function snapshot(root: string | undefined, input: Snapshot) {
   const name = clean(input?.name, 'project name')
   const defs = input.views
   if (!Array.isArray(defs) || !defs.length || defs[0].detail)

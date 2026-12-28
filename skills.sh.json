@@ -2,8 +2,8 @@
   "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
   "groupings": [
     {
-      "title": "Software architecture",
-      "description": "Explore a codebase through interactive diagrams and numbered sequences.",
+      "title": "Diagrams",
+      "description": "Create interactive diagrams from prompts, notes, data, or code.",
       "skills": ["visualize-architecture"]
     }
   ]

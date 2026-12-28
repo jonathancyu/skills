@@ -1,6 +1,6 @@
 # Optional source indexes
 
-When a call or interface needs checking, extract into a private JSON index outside the target. The architecture diagram uses the judgment-based [map format](maps.md) by default.
+When a call or interface needs checking, extract into a private JSON index outside the target. The [diagram API](../skills/visualize-architecture/references/maps.md) works without an index. Run the commands below from the renderer directory.
 
 ```sh
 bun run generate --workspace "$repo" --sources "$out/sources.json" --json "$out/graph.json"

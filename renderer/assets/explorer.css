@@ -563,6 +563,47 @@
     border-color: color-mix(in srgb, var(--accent-ink) 38%, var(--edge));
     font-weight: 650;
   }
+  & .layout.focused > :is(.name, .boundary)[data-change] {
+    border-color: color-mix(in srgb, var(--change) 63%, var(--edge));
+    background: color-mix(in srgb, var(--change) 6%, var(--face));
+  }
+  & .layout.focused > .name[data-change] > .label,
+  & .boundary[data-change] > .owner-name {
+    color: var(--change);
+  }
+  & .layout.focused > [data-change='removed'] {
+    border-style: dashed;
+    pointer-events: none;
+  }
+  & .layout > [data-change='removed'] .label {
+    text-decoration: line-through;
+  }
+  & .trace[data-change] {
+    stroke: var(--change);
+    stroke-width: 1.85px;
+  }
+  & .trace[data-change='removed'] {
+    stroke-dasharray: 4 4;
+  }
+  & .change-mark {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    border: 1px solid color-mix(in srgb, var(--change) 62%, var(--edge));
+    color: var(--change);
+    background: var(--paper);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font:
+      680 13px/1 ui-monospace,
+      monospace;
+    pointer-events: none;
+  }
+  & .layout.has-steps .change-mark {
+    display: none;
+  }
   & .layout > .name:has(.preview) {
     justify-content: space-between;
     gap: 4px;

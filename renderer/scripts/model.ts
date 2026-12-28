@@ -2,10 +2,10 @@ type Location = string | string[]
 
 interface Component {
   label: string
-  /** Short, source-backed description of what the named thing is, such as “method”. */
+  /** Short description of what the named thing is, such as “method”. */
   kind?: string
   note?: string
-  at: Location
+  at?: Location
   icon?: 'browser' | 'client' | 'worker' | 'store' | 'code' | 'http' | 'class' | 'event'
   open?: string
   peek?: string[]
@@ -14,7 +14,7 @@ interface Component {
 interface Link<NodeId extends string = string> {
   from: NodeId
   to: NodeId
-  via: Location
+  via?: Location
   label?: string
   description?: string
 }
@@ -121,4 +121,12 @@ export function architecture(
       }),
     }),
   }
+}
+
+export function comparison(
+  name: string,
+  before: ReturnType<typeof architecture>,
+  after: ReturnType<typeof architecture>,
+) {
+  return { ...before, name, pair: { before: before.name, after } }
 }
