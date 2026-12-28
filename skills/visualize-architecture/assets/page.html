@@ -41,43 +41,41 @@
     tip.hidden = true
     anchor = null
   }
-  function show(target, event) {
+  function show(target) {
     if (!target || !target.dataset.tooltip || target === anchor) return
     anchor = target
     tip.textContent = target.dataset.tooltip
     tip.hidden = false
     const r = target.getBoundingClientRect()
     if(r.bottom<0 || r.top>innerHeight)return hide()
-    const atPointer = target.matches('path') && event?.type === 'pointerover'
-    const left=atPointer?event.clientX:r.left
-    const right=atPointer?event.clientX:r.right
-    const top=atPointer?event.clientY:r.top
-    const bottom=atPointer?event.clientY:r.bottom
+    const {left, right, top, bottom}=r
     const w=tip.offsetWidth, h=tip.offsetHeight
     const midX=(left+right-w)/2, midY=(top+bottom-h)/2
-    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.focused .step-badge:not([hidden]),.sequences:not([hidden]),.top')].map(n=>n.getBoundingClientRect())
+    const obstacles=[...map.querySelectorAll('.focused [data-symbol],.focused .owner-name,.focused .step-badge:not([hidden]),.sequences:not([hidden]),.top,.layout-switch')].map(n=>n.getBoundingClientRect())
     const overlap=(x,y,b)=>Math.max(0,Math.min(x+w,b.right)-Math.max(x,b.left))*Math.max(0,Math.min(y+h,b.bottom)-Math.max(y,b.top))
     const candidates=[[midX,top-h-10],[midX,bottom+10],[right+12,midY],[left-w-12,midY]]
     const best=candidates.map(([x,y])=>{
       x=Math.max(10,Math.min(innerWidth-w-10,x))
       y=Math.max(8,Math.min(innerHeight-h-8,y))
-      const cost=obstacles.reduce((sum,b)=>sum+overlap(x,y,b),0)+(atPointer?0:100*overlap(x,y,r))
+      const cost=obstacles.reduce((sum,b)=>sum+overlap(x,y,b),0)+100*overlap(x,y,r)
       return {x,y,cost}
     }).sort((a,b)=>a.cost-b.cost)[0]
     tip.style.left = Math.round(best.x)+'px'
     tip.style.top = Math.round(best.y)+'px'
   }
   map.addEventListener('pointerover',e=>{
-    if(e.pointerType!=='touch')show(e.target.closest('[data-tooltip]'),e)
+    if(anchor && !anchor.contains(e.target))hide()
+    if(e.pointerType!=='touch')show(e.target.closest('[data-tooltip]'))
   })
   map.addEventListener('pointerout', e=>{
     if(anchor && !anchor.contains(e.relatedTarget))hide()
   })
   map.addEventListener('focusin', e=>{
-    if(e.target.matches(':focus-visible'))show(e.target.closest('[data-tooltip]'),e)
+    if(e.target.matches(':focus-visible'))show(e.target.closest('[data-tooltip]'))
   })
   map.addEventListener('focusout', hide)
   map.addEventListener('pointerdown', hide)
+  map.addEventListener('click', hide)
   map.addEventListener('keydown',e=>{if(e.key==='Escape')hide()})
   window.addEventListener('resize',hide)
   window.addEventListener('scroll',()=>{

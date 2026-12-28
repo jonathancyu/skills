@@ -68,6 +68,7 @@ export async function render(
       const boxes: ViewNode[] = [focus, ...children].map((n) => ({
         id: n.id,
         name: n.name || '""',
+        kind: n.kind,
         note: n.note,
       }))
       views.unshift({

@@ -10,12 +10,14 @@ const system = scope('System', {
   nodes: {
     editor: {
       label: 'Editor',
+      kind: 'class',
       note: 'Submits text with its base revision.',
       icon: 'browser',
       at: 'src/notebook.ts::class Editor',
     },
     documents: {
       label: 'Document service',
+      kind: 'class',
       note: 'Accepts edits to the current version.',
       icon: 'class',
       open: 'Document service',
@@ -23,24 +25,28 @@ const system = scope('System', {
     },
     feed: {
       label: 'Change feed',
+      kind: 'class',
       note: 'Sends revision numbers to subscribers.',
       icon: 'event',
       at: 'src/notebook.ts::class ChangeFeed',
     },
     badge: {
       label: 'Revision badge',
+      kind: 'object',
       note: 'Shows the latest saved revision.',
       icon: 'browser',
       at: 'src/notebook.ts::const badge =',
     },
     history: {
       label: 'History',
+      kind: 'array',
       note: 'Keeps the sequence of published revisions.',
       icon: 'store',
       at: 'src/notebook.ts::const history:',
     },
     conflicts: {
       label: 'Conflict banner',
+      kind: 'class',
       note: 'Keeps the unsaved draft for review.',
       icon: 'browser',
       at: 'src/notebook.ts::class ConflictBanner',
@@ -90,6 +96,8 @@ const documents = scope('Document service', {
   groups: {
     documentService: {
       label: 'DocumentService',
+      kind: 'class',
+      icon: 'class',
       at: 'src/notebook.ts::class DocumentService',
       members: ['save', 'check', 'append'],
     },
@@ -97,16 +105,22 @@ const documents = scope('Document service', {
   nodes: {
     save: {
       label: 'save()',
+      kind: 'method',
+      icon: 'code',
       note: 'Chooses whether to store the edit.',
       at: 'src/notebook.ts::save(edit: Edit)',
     },
     check: {
       label: 'isCurrent()',
+      kind: 'private method',
+      icon: 'code',
       note: 'Compares base and latest revisions.',
       at: 'src/notebook.ts::private isCurrent',
     },
     append: {
       label: 'append()',
+      kind: 'private method',
+      icon: 'code',
       note: 'Stores text and returns its revision.',
       at: 'src/notebook.ts::private append',
     },

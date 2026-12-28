@@ -16,7 +16,13 @@ test('role maps bind to source without embedding code and reject stale or ambigu
     const system = {
       name: 'System',
       nodes: {
-        input: { label: 'Console', note: 'Starts a render.', at: 'library.x:1', open: 'Render' },
+        input: {
+          label: 'Console',
+          kind: 'UI component',
+          note: 'Starts a render.',
+          at: 'library.x:1',
+          open: 'Render',
+        },
         effect: { label: 'Display', note: 'Holds the result.', at: 'library.x:3' },
       },
       links: [
@@ -47,6 +53,17 @@ test('role maps bind to source without embedding code and reject stale or ambigu
     const spec: MapInput = { name: 'Demo', views: [system, detail] }
     const map = await diagrams(root, spec)
     const html = await renderDiagrams(map)
+    for (const layout of Object.values(map.views[0].layout)) {
+      expect(layout.boxes[0].kind).toBe('UI component')
+      expect(layout.boxes[1].kind).toBeUndefined()
+    }
+    const invalidKind = {
+      ...system,
+      nodes: { ...system.nodes, input: { ...system.nodes.input, kind: ' ' } },
+    }
+    await expect(diagrams(root, { ...spec, views: [invalidKind, detail] })).rejects.toThrow(
+      'component kind',
+    )
     const flow = {
       name: 'Show document',
       focus: 'Render',

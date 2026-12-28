@@ -29,6 +29,7 @@ export function overviewEdges(graph: ArchitectureGraph, types: boolean, selected
 export interface ViewNode {
   id: string
   name: string
+  kind?: string
   peek?: string[]
   icon?: string
   note?: string
@@ -60,24 +61,32 @@ type Layout = {
   links: (ViewEdge & { points: number[][]; caption?: Rect })[]
 }
 
-function dimensions(n: ViewNode, fixedWidth?: number) {
+function dimensions(n: ViewNode, fixedWidth?: number, horizontal = false) {
   const nested = n.open && n.peek?.length !== 0
+  const kindWidth = n.kind ? 9 + n.kind.length * 6.2 : 0
+  const titleWidth = n.name.length * 8.3 + kindWidth
   const width =
     fixedWidth ??
-    Math.max(nested ? 240 : n.note ? 210 : 140, Math.min(275, Math.ceil(n.name.length * 8.3 + 68)))
-  const title = Math.ceil(n.name.length / Math.max(1, Math.floor((width - 64) / 8.3)))
+    Math.max(
+      nested ? 220 : n.note ? 186 : 140,
+      Math.min(horizontal ? 230 : 285, Math.ceil(titleWidth + 64)),
+    )
+  const title = Math.ceil(titleWidth / Math.max(1, width - 64))
   const lines = n.note ? Math.max(2, Math.ceil(n.note.length / Math.floor((width - 30) / 7))) : 0
+  const action = n.open
+    ? 7 + 16 * Math.ceil(((n.open === n.name ? 0 : n.open.length) * 6.5 + 55) / (width - 34))
+    : 0
   return {
     width,
-    height: (n.note ? 32 : 34) + title * 18 + lines * 17 + (nested ? 68 : 0) + (n.open ? 23 : 0),
+    height: (n.note ? 32 : 34) + title * 18 + lines * 17 + (nested ? 68 : 0) + action,
   }
 }
 
 // A collection of independent members has no execution order. Pack its owners
 // directly, leaving all arrows for real connections between operations.
-function ownershipLayout(nodes: ViewNode[], groups: ViewGroup[]): Layout {
-  const columns = groups.length === 1 ? 1 : 2
-  const width = columns === 1 ? 794 : 482
+function ownershipLayout(nodes: ViewNode[], groups: ViewGroup[], vertical: boolean): Layout {
+  const columns = groups.length === 1 || (vertical && groups.length <= 3) ? 1 : 2
+  const width = columns === 1 && !vertical ? 794 : 482
   const gutter = 22
   const bounds: Boundary[] = []
   const ends = Array.from({ length: columns }, () => 18)
@@ -88,7 +97,10 @@ function ownershipLayout(nodes: ViewNode[], groups: ViewGroup[]): Layout {
     const x = 16 + column * (width + gutter),
       y = ends[column]
     const members = group.members.map((id) => byId.get(id)!)
-    const cols = Math.min(members.length, columns === 1 ? (members.length === 4 ? 2 : 3) : 2)
+    const cols = Math.min(
+      members.length,
+      vertical ? (members.length <= 4 ? 1 : 2) : columns === 1 && members.length !== 4 ? 3 : 2,
+    )
     const w = (width - 40 - (cols - 1) * 14) / cols
     let top = y + (group.note ? 72 : 48)
     for (let i = 0; i < members.length; i += cols) {
@@ -133,30 +145,47 @@ export async function layoutView(nodes: ViewNode[], edges: ViewEdge[], groups: V
     }
   }
   if (!edges.length && owned.size === nodes.length && groups.length) {
-    const data = ownershipLayout(nodes, groups)
-    return { Ports: data, Circuit: data }
+    return {
+      Ports: ownershipLayout(nodes, groups, false),
+      Circuit: ownershipLayout(nodes, groups, true),
+    }
   }
   const previous = globalThis.onmessage
   const elk = new ELK()
   globalThis.onmessage = previous
   async function layout(direction: 'RIGHT' | 'DOWN'): Promise<Layout> {
     const labeled = edges.some((e) => e.description)
-    const leaves = new Map(nodes.map((n) => [n.id, { id: index.get(n.id)!, ...dimensions(n) }]))
+    const leaves = new Map(
+      nodes.map((n) => [
+        n.id,
+        { id: index.get(n.id)!, ...dimensions(n, undefined, direction === 'RIGHT') },
+      ]),
+    )
     const children: ElkNode[] = nodes.filter((n) => !owned.has(n.id)).map((n) => leaves.get(n.id)!)
     for (const [i, g] of groups.entries()) {
       const members = g.members.map((id) => leaves.get(id)!)
       // Reserve a header above the group's operations. In vertical layouts
       // leave a channel for incoming arrows beside the label.
       const labelWidth = Math.min(
-        240,
-        Math.max(Math.ceil(g.name.length * 7.9) + 30, g.note ? 176 : 0),
+        340,
+        Math.max(
+          Math.ceil(g.name.length * 7.6 + (g.kind ? 8 + g.kind.length * 6 : 0)) +
+            (g.open ? 65 : 0) +
+            52,
+          g.note ? 195 : 0,
+        ),
       )
-      const pad =
-        direction === 'DOWN' &&
-        edges.some((e) => g.members.includes(e.to) && !g.members.includes(e.from))
-          ? Math.max(20, labelWidth - Math.min(...members.map((n) => n.width)) / 2 + 12)
-          : 20
       for (const item of members) item.width = Math.max(item.width, labelWidth - 12)
+      // ELK distributes incoming ports across the edge. With two inputs the
+      // first can enter at one third of the width, well before the midpoint.
+      let pad = 20
+      if (direction === 'DOWN') {
+        for (const [j, id] of g.members.entries()) {
+          const inputs = edges.filter((e) => e.to === id)
+          if (inputs.some((e) => !g.members.includes(e.from)))
+            pad = Math.max(pad, labelWidth + 12 - members[j].width / (inputs.length + 1))
+        }
+      }
       children.push({
         id: 'g' + i,
         children: members,
@@ -185,8 +214,8 @@ export async function layoutView(nodes: ViewNode[], edges: ViewEdge[], groups: V
               ? '46'
               : '37',
         'elk.layered.nodePlacement.bk.fixedAlignment': 'BALANCED',
-        'elk.layered.spacing.edgeNodeBetweenLayers': '20',
-        'elk.layered.spacing.edgeEdgeBetweenLayers': '13',
+        'elk.layered.spacing.edgeNodeBetweenLayers': direction === 'RIGHT' ? '13' : '20',
+        'elk.layered.spacing.edgeEdgeBetweenLayers': direction === 'RIGHT' ? '10' : '13',
         ...(groups.length
           ? { 'elk.hierarchyHandling': 'INCLUDE_CHILDREN' }
           : { 'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES' }),
@@ -201,7 +230,7 @@ export async function layoutView(nodes: ViewNode[], edges: ViewEdge[], groups: V
               labels: [
                 {
                   text: e.label,
-                  width: Math.max(70, Math.ceil(e.label.length * 7.5 + 42)),
+                  width: Math.max(65, Math.ceil(e.label.length * 6.9 + 39)),
                   height: 28,
                   layoutOptions: {
                     'elk.edgeLabels.placement': 'CENTER',
@@ -255,7 +284,9 @@ export async function layoutView(nodes: ViewNode[], edges: ViewEdge[], groups: V
 }
 
 export async function overview(graph: ArchitectureGraph, types: boolean) {
-  const nodes = graph.nodes.filter((n) => n.parent === '.').map(({ id, name }) => ({ id, name }))
+  const nodes = graph.nodes
+    .filter((n) => n.parent === '.')
+    .map(({ id, name, kind }) => ({ id, name, kind }))
   const edges = overviewEdges(graph, types)
   if (!edges.length || nodes.length > 24) return null
   return layoutView(nodes, edges)

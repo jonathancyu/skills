@@ -45,6 +45,7 @@ export function project(graph: ArchitectureGraph, view: Projection, types: boole
     return {
       id: source.id,
       name: value.label ?? source.name + suffix,
+      kind: source.kind,
       icon: value.icon,
       note: value.note,
       open: value.open,

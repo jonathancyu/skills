@@ -2,6 +2,8 @@ type Location = string | string[]
 
 interface Component {
   label: string
+  /** Short, source-backed description of what the named thing is, such as “method”. */
+  kind?: string
   note?: string
   at: Location
   icon?: 'browser' | 'client' | 'worker' | 'store' | 'code' | 'http' | 'class' | 'event'

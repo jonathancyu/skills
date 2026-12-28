@@ -4,7 +4,7 @@ Explore a codebase as one interactive diagram. Open a component to see what it o
 
 **[Try the live demo](https://jonathancyu.github.io/skills/examples/notebook/map.html)** · [Follow a published edit](https://jonathancyu.github.io/skills/examples/notebook/map.html#publish-an-edit) · [Download for offline use](https://github.com/jonathancyu/skills/raw/refs/heads/main/examples/notebook/map.html)
 
-The demo opens in your browser with no setup. Choose **Sequences** → **Publish an edit**, then open **Document service** to see how it checks the revision.
+The demo opens in your browser with no setup. Choose **Sequences** → **Publish an edit**, then open **Document service** to see how it checks the revision. Diagrams open left to right. Use the switch over the upper-right corner of the canvas for a top-down view. Your choice holds as you explore.
 
 ## Use it on your own project
 
@@ -26,7 +26,7 @@ The skill includes the renderer, TypeScript helpers, pinned dependencies and a w
 
 [Skill instructions](skills/visualize-architecture/SKILL.md) · [TypeScript API](skills/visualize-architecture/scripts/model.ts) · [Example definition](skills/visualize-architecture/examples/notebook/architecture.ts) · [Example source](skills/visualize-architecture/examples/notebook/src/notebook.ts)
 
-The agent reads the source, chooses useful boundaries and writes a small [TypeScript definition](skills/visualize-architecture/references/maps.md). A scope contains components, ownership groups and named links. Sequences refer to those links directly.
+The agent reads the source, chooses useful boundaries and writes a small [TypeScript definition](skills/visualize-architecture/references/maps.md). A scope contains components, ownership groups and named links. Each component shows its name, a small label for its kind and a sentence about its responsibility. Sequences refer to those links directly.
 
 ```ts
 sequence('Publish an edit',

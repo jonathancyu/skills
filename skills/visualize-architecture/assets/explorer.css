@@ -283,6 +283,32 @@
     );
     background-size: 19px 19px;
   }
+  & .layout-switch {
+    position: absolute;
+    z-index: 100;
+    top: 13px;
+    right: 15px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--face);
+    color: var(--quiet);
+    border: 1px solid var(--edge);
+    border-radius: 9px;
+    padding: 3px;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 6%, transparent);
+    cursor: default;
+  }
+  & .layout-switch > button {
+    width: 34px;
+    min-height: 32px;
+    justify-content: center;
+    cursor: pointer;
+  }
+  & .layout-switch > [aria-pressed='true'] {
+    background: var(--accent-wash);
+    color: var(--accent-ink);
+  }
   & .overview.dragging,
   & .overview.dragging * {
     cursor: grabbing;
@@ -332,15 +358,52 @@
   }
   & .scope-name {
     position: absolute;
-    top: -30px;
+    top: -42px;
     left: 16px;
+    right: 16px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    overflow-wrap: anywhere;
     font:
       600 13px/1.5 -apple-system,
       system-ui,
       sans-serif;
     color: var(--quiet);
     letter-spacing: -0.01em;
-    white-space: nowrap;
+  }
+  & :is(.scope-name, .owner-name) > svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+  & .scope-owner {
+    color: var(--ink);
+    font:
+      650 13.5px/1.28 ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+  }
+  & .scope-detail {
+    font-weight: 500;
+    line-height: 1.28;
+    padding-left: 10px;
+    border-left: 1px solid var(--edge);
+    margin-left: 3px;
+  }
+  & .component-kind {
+    display: inline-block;
+    max-width: 100%;
+    margin-inline-start: 1px;
+    color: var(--quiet);
+    letter-spacing: 0;
+    font:
+      400 11.5px/1.25 -apple-system,
+      system-ui,
+      sans-serif;
+    vertical-align: baseline;
   }
   & .layout.outside .scope-name {
     opacity: 0;
@@ -378,10 +441,21 @@
     white-space: nowrap;
   }
   & .part {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     padding: 2px 5px;
     border-radius: 4px;
     background: var(--face);
     border: 1px solid var(--edge);
+  }
+  & .layout .name .part > svg {
+    width: 12px;
+    height: 12px;
+    margin-right: 4px;
+    color: currentColor;
+    vertical-align: -2px;
   }
   & .more {
     font-variant-numeric: tabular-nums;
@@ -544,7 +618,7 @@
   &[data-map='Circuit']
     .layout
     > .name:is([data-kind='worker'], [data-kind='class'])
-    .responsibility {
+    :is(.responsibility, .component-kind) {
     color: inherit;
   }
   &[data-map='Outline'] {
@@ -558,21 +632,12 @@
   & .trace.contains {
     stroke-dasharray: 2.5 4;
   }
-  & .wire-hit {
-    fill: none;
-    stroke: transparent;
-    stroke-width: 14;
-    pointer-events: stroke;
-  }
   & .layout .name[aria-pressed='true'] {
     box-shadow: 0 0 0 2px var(--accent-ink);
     background: var(--accent-wash);
     color: var(--accent-ink);
   }
   @container (max-width: 650px) {
-    & .layout > .name svg {
-      display: none;
-    }
     & .layout > .name {
       padding: 0 2px;
       gap: 2px;
@@ -755,7 +820,7 @@
   & .step-badge[data-tooltip] {
     cursor: help;
   }
-  & .step-badge:is(.inspect, :hover, :focus-visible) {
+  & .step-badge:is(.inspect, :focus-visible) {
     background: var(--accent-wash);
     outline: 2px solid var(--accent-ink);
   }

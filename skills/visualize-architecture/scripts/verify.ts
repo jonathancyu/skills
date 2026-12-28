@@ -63,11 +63,30 @@ async function verify(file: string, shots?: string) {
     let sequences = 0,
       jumps = 0,
       leaves = 0
-    for (const width of [1024, 1440]) {
+    const directions = page.getByRole('group', { name: 'Diagram direction' })
+    const activeDirection = () =>
+      directions.locator('[aria-pressed="true"]').getAttribute('data-direction')
+    if ((await activeDirection()) !== 'right') throw new Error('Start diagrams left to right.')
+    for (const [width, direction] of [
+      [1024, 'right'],
+      [1440, 'down'],
+      [1024, 'down'],
+      [1440, 'right'],
+    ] as const) {
+      const primary = direction === 'right'
+      const screenshots = shots && (primary ? shots : resolve(shots, 'top-down'))
+      if (screenshots) mkdirSync(screenshots, { recursive: true, mode: 0o700 })
+      const beforeResize = await activeDirection()
       await page.setViewportSize({ width, height: 900 })
       await page.emulateMedia({ colorScheme: width === 1024 ? 'light' : 'dark' })
+      if ((await activeDirection()) !== beforeResize)
+        failures.push('Resize changed the diagram direction')
+      if (beforeResize !== direction)
+        await directions
+          .getByRole('button', { name: primary ? 'Left to right' : 'Top to bottom' })
+          .click()
       for (const [i, v] of variants.entries()) {
-        const tag = v.name + ' at ' + width
+        const tag = v.name + ' at ' + width + ' (' + direction + ')'
         await page.evaluate((hash) => {
           location.hash = hash
         }, v.hash)
@@ -85,123 +104,191 @@ async function verify(file: string, shots?: string) {
           await new Promise((r) => requestAnimationFrame(r))
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
         })
-        if (shots)
-          await page.screenshot({ path: resolve(shots, width + '-' + i + '.png'), fullPage: true })
-        const problems = await page.evaluate((count) => {
-          const issues: string[] = []
-          for (const trigger of document.querySelectorAll('.focused [data-open]')) {
-            const action = trigger.querySelector('.open-action')
-            if (
-              !action ||
-              !action.getBoundingClientRect().width ||
-              !action.textContent?.startsWith('Open')
+        if (screenshots)
+          await page.screenshot({
+            path: resolve(screenshots, width + '-' + i + '.png'),
+            fullPage: true,
+          })
+        const problems = await page.evaluate(
+          ({ count, direction }) => {
+            const issues: string[] = []
+            const panel = document.querySelector<HTMLElement>('.layout.focused')!
+            const canvas = panel.closest<HTMLElement>('.overview')!
+            const caption = panel.querySelector<HTMLElement>('.scope-name')!
+            const graph = JSON.parse(
+              document.querySelector('script[type="application/json"]')!.textContent!,
             )
-              issues.push('Missing visible Open action')
-          }
-          const nodes = [
-            ...document.querySelectorAll<HTMLButtonElement>('.layout.focused > [data-symbol]'),
-          ]
-          const rects = nodes.map((n) => n.getBoundingClientRect())
-          if (
-            document.documentElement.scrollWidth > innerWidth + 1 ||
-            document.documentElement.scrollHeight > innerHeight + 1
-          )
-            issues.push('page overflow')
-          for (const [k, b] of nodes.entries()) {
+            const view = graph.views.find((v: any) => v.name === panel.dataset.sheet)
+            const data = view.layout[direction === 'right' ? 'Ports' : 'Circuit']
             if (
-              !b.clientWidth ||
-              b.scrollWidth > b.clientWidth + 1 ||
-              b.scrollHeight > b.clientHeight + 1
+              canvas.dataset.direction !== direction ||
+              Math.abs(parseFloat(panel.style.width) - data.width) > 0.1 ||
+              Math.abs(parseFloat(panel.style.height) - data.height) > 0.1
             )
-              issues.push('clipped ' + b.textContent)
-            const a = rects[k]
-            if (a.left < -1 || a.top < -1 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1)
-              issues.push('missed fit ' + b.dataset.symbol)
-            const preview = b.querySelector<HTMLElement>('.preview')
+              issues.push('Wrong layout for selected direction')
             if (
-              preview &&
-              (preview.scrollWidth > preview.clientWidth + 1 ||
-                preview.scrollHeight > preview.clientHeight + 1)
+              view.detail &&
+              (!caption.querySelector('.scope-owner') || !caption.querySelector('svg'))
             )
-              issues.push('preview overflow ' + b.dataset.symbol)
+              issues.push('Missing enclosing title or icon')
             if (
-              rects
-                .slice(0, k)
-                .some(
-                  (r) =>
-                    Math.min(a.right, r.right) - Math.max(a.left, r.left) > 1 &&
-                    Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) > 1,
-                )
+              caption.scrollWidth > caption.clientWidth + 1 ||
+              caption.scrollHeight > caption.clientHeight + 1
             )
-              issues.push('overlap at ' + b.textContent)
-          }
-          for (const frame of document.querySelectorAll<HTMLElement>('.focused .boundary')) {
-            const area = frame.getBoundingClientRect()
-            const title = frame.querySelector<HTMLElement>('.owner-name')!
-            const label = title.getBoundingClientRect()
-            const extended =
-              frame.querySelector<HTMLElement>('.owner-role')?.getBoundingClientRect() ?? label
-            const owned = new Set(frame.getAttribute('aria-owns')?.split(' '))
+              issues.push('Scope title overflow')
+            const overlay = canvas.querySelector('.layout-switch')!.getBoundingClientRect()
+            const area = canvas.getBoundingClientRect()
             if (
-              !owned.size ||
-              title.scrollWidth > title.clientWidth + 1 ||
-              label.right > area.right ||
-              label.bottom > area.bottom
+              overlay.right > area.right ||
+              area.right - overlay.right > 22 ||
+              overlay.top < area.top ||
+              overlay.top - area.top > 22
             )
-              issues.push('invalid group ' + title.textContent)
-            for (const [i, b] of nodes.entries()) {
-              const r = rects[i]
-              if (owned.has(b.id)) {
-                if (
-                  r.top < extended.bottom - 1 ||
-                  r.bottom > area.bottom + 1 ||
-                  r.left < area.left - 1 ||
-                  r.right > area.right + 1
-                )
-                  issues.push('member outside owner or hitting title ' + b.textContent)
-              } else if (
-                r.right > area.left + 1 &&
-                r.left < area.right - 1 &&
-                r.top < area.bottom - 1 &&
-                r.bottom > area.top + 1
+              issues.push('Direction control is not in the top right of the canvas')
+            for (const trigger of document.querySelectorAll('.focused [data-open]')) {
+              const action = trigger.querySelector('.open-action')
+              if (
+                !action ||
+                !action.getBoundingClientRect().width ||
+                !action.textContent?.startsWith('Open')
               )
-                issues.push('unowned component inside ' + title.textContent)
+                issues.push('Missing visible Open action')
             }
-          }
-          const labels = [
-            ...document.querySelectorAll<HTMLElement>('.focused .owner-name,.focused .owner-role'),
-          ]
-          const protectedRects = [...rects, ...labels.map((label) => label.getBoundingClientRect())]
-          const paths = document.querySelectorAll<SVGPathElement>('.layout.focused path.trace')
-          if (paths.length !== count) issues.push('connection count changed')
-          for (const path of paths) {
-            const matrix = path.getScreenCTM()
-            if (!matrix) {
-              issues.push('invisible connection')
-              continue
-            }
-            const length = path.getTotalLength()
-            for (let px = 0; px < length; px += 4) {
-              const point = path.getPointAtLength(px).matrixTransform(matrix)
-              const k = protectedRects.findIndex(
-                (b) =>
-                  point.x > b.left + 2 &&
-                  point.x < b.right - 2 &&
-                  point.y > b.top + 2 &&
-                  point.y < b.bottom - 2,
+            const nodes = [
+              ...document.querySelectorAll<HTMLButtonElement>('.layout.focused > [data-symbol]'),
+            ]
+            const rects = nodes.map((n) => n.getBoundingClientRect())
+            if (
+              document.documentElement.scrollWidth > innerWidth + 1 ||
+              document.documentElement.scrollHeight > innerHeight + 1
+            )
+              issues.push('page overflow')
+            for (const [k, b] of nodes.entries()) {
+              if (
+                !b.clientWidth ||
+                b.scrollWidth > b.clientWidth + 1 ||
+                b.scrollHeight > b.clientHeight + 1
               )
-              if (k !== -1) {
-                issues.push(
-                  'connection crosses ' + (nodes[k] ?? labels[k - nodes.length]).textContent,
+                issues.push('clipped ' + b.textContent)
+              const kind = b.querySelector<HTMLElement>('.component-kind')
+              const expected = data.boxes[k].kind
+              if (
+                kind?.textContent !== expected ||
+                (kind && (!kind.offsetWidth || getComputedStyle(kind).fontWeight !== '400'))
+              )
+                issues.push('Wrong kind label for ' + b.dataset.symbol)
+              const a = rects[k]
+              if (
+                a.right > overlay.left &&
+                a.top < overlay.bottom &&
+                a.left < overlay.right &&
+                a.bottom > overlay.top
+              )
+                issues.push('Direction switch covers ' + b.dataset.symbol)
+              if (
+                a.left < -1 ||
+                a.top < -1 ||
+                a.right > innerWidth + 1 ||
+                a.bottom > innerHeight + 1
+              )
+                issues.push('missed fit ' + b.dataset.symbol)
+              const preview = b.querySelector<HTMLElement>('.preview')
+              if (
+                preview &&
+                (preview.scrollWidth > preview.clientWidth + 1 ||
+                  preview.scrollHeight > preview.clientHeight + 1)
+              )
+                issues.push('preview overflow ' + b.dataset.symbol)
+              if (
+                rects
+                  .slice(0, k)
+                  .some(
+                    (r) =>
+                      Math.min(a.right, r.right) - Math.max(a.left, r.left) > 1 &&
+                      Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) > 1,
+                  )
+              )
+                issues.push('overlap at ' + b.textContent)
+            }
+            for (const frame of document.querySelectorAll<HTMLElement>('.focused .boundary')) {
+              const area = frame.getBoundingClientRect()
+              const title = frame.querySelector<HTMLElement>('.owner-name')!
+              const label = title.getBoundingClientRect()
+              const extended =
+                frame.querySelector<HTMLElement>('.owner-role')?.getBoundingClientRect() ?? label
+              const owned = new Set(frame.getAttribute('aria-owns')?.split(' '))
+              if (
+                !owned.size ||
+                title.scrollWidth > title.clientWidth + 1 ||
+                label.right > area.right ||
+                label.bottom > area.bottom
+              )
+                issues.push('invalid group ' + title.textContent)
+              for (const [i, b] of nodes.entries()) {
+                const r = rects[i]
+                if (owned.has(b.id)) {
+                  if (
+                    r.top < extended.bottom - 1 ||
+                    r.bottom > area.bottom + 1 ||
+                    r.left < area.left - 1 ||
+                    r.right > area.right + 1
+                  )
+                    issues.push('member outside owner or hitting title ' + b.textContent)
+                } else if (
+                  r.right > area.left + 1 &&
+                  r.left < area.right - 1 &&
+                  r.top < area.bottom - 1 &&
+                  r.bottom > area.top + 1
                 )
-                break
+                  issues.push('unowned component inside ' + title.textContent)
               }
             }
-          }
-          return issues
-        }, v.links)
+            const labels = [
+              ...document.querySelectorAll<HTMLElement>(
+                '.focused .owner-name,.focused .owner-role',
+              ),
+            ]
+            const protectedRects = [
+              ...rects,
+              ...labels.map((label) => label.getBoundingClientRect()),
+            ]
+            const paths = document.querySelectorAll<SVGPathElement>('.layout.focused path.trace')
+            if (
+              panel.querySelector('.traces [data-tooltip],.wire-hit') ||
+              [...paths].some((path) => getComputedStyle(path).pointerEvents !== 'none')
+            )
+              issues.push('An edge responds to hover')
+            if (paths.length !== count) issues.push('connection count changed')
+            for (const path of paths) {
+              const matrix = path.getScreenCTM()
+              if (!matrix) {
+                issues.push('invisible connection')
+                continue
+              }
+              const length = path.getTotalLength()
+              for (let px = 0; px < length; px += 4) {
+                const point = path.getPointAtLength(px).matrixTransform(matrix)
+                const k = protectedRects.findIndex(
+                  (b) =>
+                    point.x > b.left + 2 &&
+                    point.x < b.right - 2 &&
+                    point.y > b.top + 2 &&
+                    point.y < b.bottom - 2,
+                )
+                if (k !== -1) {
+                  issues.push(
+                    'connection crosses ' + (nodes[k] ?? labels[k - nodes.length]).textContent,
+                  )
+                  break
+                }
+              }
+            }
+            return issues
+          },
+          { count: v.links, direction },
+        )
         failures.push(...problems.map((p) => tag + ': ' + p))
-        if (width !== 1024) continue
+        if (width !== 1024 || !primary) continue
         const headings = page.locator('.focused button.owner-name[data-open]')
         const targets = await headings.evaluateAll((bs) =>
           bs.map((b) => b.getAttribute('data-open')),
@@ -235,7 +322,9 @@ async function verify(file: string, shots?: string) {
             throw new Error('Could not return from ' + n.id + ' in ' + v.name)
         }
       }
-      const routes = await checkRoutes(page, width, shots)
+      const routes = await checkRoutes(page, width, screenshots)
+      if ((await activeDirection()) !== direction)
+        failures.push('Navigation changed the diagram direction')
       failures.push(...routes.failures)
       sequences = routes.count
     }
@@ -244,7 +333,7 @@ async function verify(file: string, shots?: string) {
     if (failures.length) throw new Error(failures.join('\n'))
     console.log(
       variants.length +
-        ' diagrams at 1024 and 1440 px, ' +
+        ' diagrams in both directions at 1024 and 1440 px, ' +
         jumps +
         ' drill-downs, ' +
         leaves +

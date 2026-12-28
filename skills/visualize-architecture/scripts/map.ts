@@ -6,6 +6,7 @@ import { layoutView, type ViewEdge, type ViewNode, type ViewGroup } from './over
 export type Location = string | string[]
 interface Component {
   label: string
+  kind?: string
   note?: string
   peek?: string[]
   at: Location
@@ -146,6 +147,7 @@ export async function diagrams(root: string, input: MapInput) {
       return {
         id,
         name: clean(b.label, 'component name'),
+        kind: b.kind === undefined ? undefined : clean(b.kind, 'component kind'),
         note: b.note && clean(b.note, 'responsibility'),
         icon: b.icon,
         open: b.open,

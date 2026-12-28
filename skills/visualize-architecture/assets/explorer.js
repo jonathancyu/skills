@@ -430,6 +430,7 @@
     peek.setAttribute('aria-hidden', 'true')
     for (const item of parts) {
       const tile = el('span', 'part', item.name)
+      if (item.icon) tile.prepend(glyphFor(item))
       tile.dataset.part = item.id
       peek.append(tile)
     }
@@ -452,6 +453,18 @@
       action.setAttribute('aria-hidden', 'true')
       b.append(action)
     } else b.setAttribute('aria-pressed', 'false')
+    const label = b.firstElementChild
+    label.classList.add('label')
+    const text = el('span')
+    text.append(...label.childNodes)
+    describeKind(text, box)
+    label.append(glyphFor(box), text)
+    return b
+  }
+  function describeKind(text, box) {
+    if (box.kind) text.append(' ', el('span', 'component-kind', box.kind))
+  }
+  function glyphFor(box) {
     const glyph = svg('svg', {
       viewBox: '0 0 24 24',
       'aria-hidden': true,
@@ -476,17 +489,13 @@
     }
     const shape =
       marks[box.icon] ||
-      (box.icon === 'package'
+      (box.icon === 'package' || (!box.icon && box.members)
         ? 'M3 7 12 2l9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5'
         : box.icon === 'directory'
           ? 'M3 5h7l2 2h9v12H3z M3 10h18'
           : 'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h5')
     glyph.append(svg('path', { d: shape }))
-    b.firstElementChild.classList.add('label')
-    const text = el('span')
-    text.append(...b.firstElementChild.childNodes)
-    b.firstElementChild.append(glyph, text)
-    return b
+    return glyph
   }
   function route(points, corner) {
     let d = 'M' + points[0].join(' ')
@@ -516,7 +525,17 @@
     panel.setAttribute('aria-label', name(i))
     const controls = new Map()
     const frames = new Map()
-    const caption = el('div', 'scope-name', name(i))
+    // Carry the enclosing component's identity into the child at the child's
+    // scale. Its original, magnified label would otherwise sit outside the frame.
+    const caption = el('div', 'scope-name')
+    const parent = parents.get(i)
+    const owner = parent && linksOf(parent.i).find((box) => box.id === parent.id)
+    if (owner) {
+      const text = el('span', 'scope-owner', owner.name)
+      describeKind(text, owner)
+      caption.append(glyphFor(owner), text)
+      if (owner.name !== name(i)) caption.append(el('span', 'scope-detail', name(i)))
+    } else caption.textContent = name(i)
     panel.append(caption)
     let data
     const paths = svg('svg', { class: 'traces', 'aria-hidden': true, preserveAspectRatio: 'none' })
@@ -536,6 +555,8 @@
         ? button(group.name, () => go(index.get(group.open)))
         : el('strong', '', group.name)
       title.classList.add('owner-name')
+      describeKind(title, group)
+      title.prepend(glyphFor(group))
       if (group.open) {
         title.dataset.open = group.open
         const action = el('span', 'open-action', 'Open')
@@ -548,7 +569,7 @@
         title.setAttribute('aria-label', group.name)
         title.setAttribute(
           'aria-description',
-          [group.note, 'Open ' + group.open].filter(Boolean).join(' '),
+          [group.kind, group.note, 'Open ' + group.open].filter(Boolean).join(' '),
         )
       }
       frame.append(title)
@@ -561,13 +582,13 @@
       panel.append(frame)
     }
     const lines = []
-    function light(id = state.view === i ? state.selected : null, only = null) {
+    function light(id = state.view === i ? state.selected : null) {
       const neighbors = new Set()
       if (id) neighbors.add(id)
       for (const link of lines) {
-        const active = only ? link === only : link.from === id || link.to === id
+        const active = link.from === id || link.to === id
         link.line.classList.toggle('hot', active)
-        link.line.classList.toggle('dim', !!(id || only) && !active)
+        link.line.classList.toggle('dim', !!id && !active)
         if (active) {
           neighbors.add(link.from)
           neighbors.add(link.to)
@@ -581,7 +602,7 @@
       }
       for (const [key, b] of controls) {
         b.classList.toggle('related', neighbors.has(key))
-        b.classList.toggle('muted', !!(id || only) && !neighbors.has(key))
+        b.classList.toggle('muted', !!id && !neighbors.has(key))
       }
     }
 
@@ -595,7 +616,7 @@
         .map((l) =>
           [l.label, '→', diagram.boxes.find((n) => n.id === l.to)?.name].filter(Boolean).join(' '),
         )
-      const description = [box.note, box.open && 'Open ' + box.open, ...calls]
+      const description = [box.kind, box.note, box.open && 'Open ' + box.open, ...calls]
         .filter(Boolean)
         .join(' ')
       if (description) b.setAttribute('aria-description', description)
@@ -617,7 +638,6 @@
       const line = svg('path', { class: 'trace ' + e.kind })
       line.dataset.from = e.from
       line.dataset.to = e.to
-      const hit = svg('path', { class: 'wire-hit' })
       const badge = el('span', 'step-badge')
       badge.hidden = true
       if (e.description) {
@@ -627,12 +647,8 @@
         badge.setAttribute('aria-description', e.description)
       }
       panel.append(badge)
-      const link = { ...e, line, hit, badge }
-      if (e.label) hit.dataset.tooltip = e.label
-      hit.onpointerenter = () => light(null, link)
-      hit.onpointerleave = () => light()
-      paths.append(line, hit)
-      lines.push(link)
+      paths.append(line)
+      lines.push({ ...e, line, badge })
     }
     function resize(next) {
       if (next === data) return
@@ -649,7 +665,6 @@
           lines[j].badge.style.top = e.caption.y + e.caption.height / 2 + 'px'
         }
         lines[j].line.setAttribute('d', d)
-        lines[j].hit.setAttribute('d', d)
       }
     }
     // Keep the next level readable. When labels run long, reserve the final
@@ -718,6 +733,55 @@
     }
   }
 
+  function directionControl(stage, arrange) {
+    const group = el('div', 'layout-switch')
+    group.setAttribute('role', 'group')
+    group.setAttribute('aria-label', 'Diagram direction')
+    const choices = [
+      ['right', 'Left to right'],
+      ['down', 'Top to bottom'],
+    ]
+    function choose(direction) {
+      if (stage.dataset.direction === direction) return
+      stage.dataset.direction = direction
+      for (const b of group.children)
+        b.setAttribute('aria-pressed', String(b.dataset.direction === direction))
+      arrange()
+    }
+    for (const [direction, label] of choices) {
+      const b = el('button', 'cursor-interaction')
+      b.type = 'button'
+      b.dataset.direction = direction
+      b.dataset.tooltip = label
+      b.setAttribute('aria-label', label)
+      const icon = svg('svg', {
+        viewBox: '0 0 24 24',
+        width: 20,
+        height: 20,
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': 1.7,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': true,
+      })
+      // One inlet, two outputs. Rotate the drawing independently of the theme.
+      const drawing = svg('g', { transform: direction === 'down' ? 'rotate(90 12 12)' : 'none' })
+      drawing.append(
+        svg('rect', { x: 2, y: 9, width: 6, height: 6, rx: 1.4 }),
+        svg('rect', { x: 16, y: 2.5, width: 6, height: 6, rx: 1.4 }),
+        svg('rect', { x: 16, y: 15.5, width: 6, height: 6, rx: 1.4 }),
+        svg('path', { d: 'M8 12h4m4-6.5h-2q-2 0-2 2v9q0 2 2 2h2' }),
+      )
+      icon.append(drawing)
+      b.append(icon)
+      b.addEventListener('click', () => choose(direction))
+      group.append(b)
+    }
+    stage.prepend(group)
+    choose('right')
+  }
+
   function scene(m) {
     const kind = m.dataset.map
     const stage = el('div', 'overview')
@@ -736,6 +800,7 @@
     const boxes = new Map()
     let width = 0,
       height = 0,
+      placedDirection,
       camera,
       animation,
       drag,
@@ -858,15 +923,16 @@
     function arrange() {
       const w = stage.clientWidth,
         h = stage.clientHeight
-      if (w < 1 || h < 1 || (width === w && height === h)) return
+      const direction = stage.dataset.direction
+      if (w < 1 || h < 1 || (width === w && height === h && direction === placedDirection)) return
+      stop()
       width = w
       height = h
-      // Choose direction by usable scale, keeping it fixed across focus changes.
+      placedDirection = direction
+      // Resize only the camera. Every scope uses the reader's chosen direction.
       for (const p of planes) {
-        const { Ports, Circuit } = views[p.i].layout
-        const score = (d) =>
-          Math.min((width - 80) / (d.width + 30), (height - 80) / (d.height + 62))
-        p.resize(kind === 'Circuit' || score(Circuit) > score(Ports) * 1.07 ? Circuit : Ports)
+        const layout = views[p.i].layout
+        p.resize(direction === 'down' ? layout.Circuit : layout.Ports)
       }
       const count = Math.ceil(Math.sqrt(roots.length))
       const rect = (p) => ({ w: p.data.width + 28, h: p.data.height + 60 })
@@ -949,7 +1015,7 @@
           e.preventDefault()
           return
         }
-        if (e.target.closest('button,.wire-hit,.expandable,.step-badge')) return
+        if (e.target.closest('button,.layout-switch,.expandable,.step-badge')) return
         stop()
         const at = project(point(e))
         const other = roots.find((i) => i !== state.view && contains(boxes.get(i), at))
@@ -967,6 +1033,7 @@
       stage.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || !e.isPrimary) return
         ignoreClick = false
+        if (e.target.closest('.layout-switch')) return
         drag = { x: e.clientX, y: e.clientY, id: e.pointerId, camera }
       })
       stage.addEventListener('pointermove', (e) => {
@@ -1008,8 +1075,8 @@
         { passive: false },
       )
     }
+    directionControl(stage, arrange)
     new ResizeObserver(arrange).observe(stage)
-    arrange()
     return { update, arrange, planes }
   }
   function draw(prev) {
